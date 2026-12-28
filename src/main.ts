@@ -6,6 +6,7 @@ import { createCharacter } from './render/character';
 import { createCamera, followCharacter } from './render/camera';
 import { createTargetMarker } from './render/targetMarker';
 import { onGroundPointer } from './input/groundPointer';
+import { registerServiceWorker } from './pwa';
 
 const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) {
@@ -52,3 +53,5 @@ renderer.setAnimationLoop((time) => {
 });
 
 followCharacter(camera, state.position.x, state.position.z);
+
+registerServiceWorker();

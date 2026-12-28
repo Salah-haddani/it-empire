@@ -23,6 +23,22 @@ Open the printed URL in a browser.
 - Clicking or tapping elsewhere changes the destination.
 - Clicks outside the ground are ignored.
 
+## Offline and install
+
+The production build is an installable PWA. The build generates `dist/sw.js`,
+which precaches the app shell and assets so the game opens offline after the
+first online visit. The service worker is registered only in production builds.
+
+To test it by hand:
+
+1. Run `npm run build` and `npm run preview`.
+2. Open the preview URL in Chrome, then check DevTools → Application → Manifest
+   and Service Workers.
+3. In DevTools → Network, switch to Offline and reload. The game should load and
+   the character should still move on click/tap.
+4. To install on a phone, the site must be served over HTTPS (after deploy). Use
+   the browser's "Install app" option and confirm it works offline.
+
 ## Scripts
 
 - `npm run dev` — local dev server
@@ -54,5 +70,7 @@ Live link: https://it-empire.web-site-test.workers.dev/
 - `src/render/` — Three.js scene, world, character, camera, target marker
 - `src/input/` — mouse and touch input (ground raycasting)
 - `src/main.ts` — wires everything together and runs the game loop
+- `src/pwa.ts` — registers the production service worker
+- `public/` — web app manifest and app icons
 - `docs/` — roadmap, workflow and tickets
 
