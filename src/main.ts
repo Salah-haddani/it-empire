@@ -1,16 +1,19 @@
 import './style.css';
 import {
+  clearTarget,
   createMovement,
-  setTarget,
+  setPath,
   stepMovement,
   WALK_SPEED,
 } from './game/movement';
 import {
+  cellToWorld,
   DEFAULT_MAP,
   inBounds,
   isBlocked,
   worldToCell,
 } from './game/grid';
+import { findPath } from './game/pathfinding';
 import { createRenderer, createScene, resizeRenderer } from './render/scene';
 import { createWorld } from './render/world';
 import { createCharacter } from './render/character';
@@ -47,7 +50,15 @@ onGroundPointer(
     if (!inBounds(cell) || isBlocked(DEFAULT_MAP, cell)) {
       return;
     }
-    state = setTarget(state, point);
+    const path = findPath(DEFAULT_MAP, worldToCell(state.position), cell);
+    if (!path) {
+      state = clearTarget(state);
+      marker.visible = false;
+      return;
+    }
+    const waypoints =
+      path.length > 1 ? path.map((pathCell) => cellToWorld(pathCell)) : [];
+    state = setPath(state, point, waypoints);
     marker.position.x = point.x;
     marker.position.z = point.z;
     marker.visible = true;

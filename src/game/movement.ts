@@ -8,6 +8,8 @@ export interface MovementState {
   /** Unit vector the character faces. */
   facing: Point;
   target: Point | null;
+  /** Intermediate points to visit before the final target. */
+  waypoints: Point[];
 }
 
 export const WALK_SPEED = 3; // world units per second
@@ -24,6 +26,7 @@ export function createMovement(x = 0, z = 0): MovementState {
     position: { x, z },
     facing: { x: 0, z: 1 },
     target: null,
+    waypoints: [],
   };
 }
 
@@ -39,11 +42,35 @@ function directionTo(from: Point, to: Point): { dir: Point; distance: number } {
 
 /** Sets a new walk target and turns the character toward it immediately. */
 export function setTarget(state: MovementState, target: Point): MovementState {
-  const { dir, distance } = directionTo(state.position, target);
+  return setPath(state, target, []);
+}
+
+/** Sets a target with intermediate waypoints to follow in order. */
+export function setPath(
+  state: MovementState,
+  target: Point,
+  waypoints: readonly Point[],
+): MovementState {
+  const firstLeg: Point = waypoints.length > 0 ? waypoints[0] : target;
+  const { dir, distance } = directionTo(state.position, firstLeg);
   return {
     position: state.position,
     facing: distance === 0 ? state.facing : dir,
     target: { x: target.x, z: target.z },
+    waypoints: waypoints.map((point) => ({ x: point.x, z: point.z })),
+  };
+}
+
+/** Cancels the current walk and clears the target. */
+export function clearTarget(state: MovementState): MovementState {
+  if (state.target === null && state.waypoints.length === 0) {
+    return state;
+  }
+  return {
+    position: state.position,
+    facing: state.facing,
+    target: null,
+    waypoints: [],
   };
 }
 
@@ -105,8 +132,8 @@ function distanceToObstacle(
 
 /**
  * Advances the character toward its target by `deltaSeconds`.
- * Pure and frame-rate independent; stops exactly on the target and stops at
- * the edge of blocked cells when a map is given.
+ * Pure and frame-rate independent; follows waypoints in order, stops exactly
+ * on the target and stops at the edge of blocked cells when a map is given.
  */
 export function stepMovement(
   state: MovementState,
@@ -124,43 +151,89 @@ export function stepMovement(
     return state;
   }
 
-  const { dir, distance } = directionTo(state.position, state.target);
-  if (distance === 0) {
-    return { ...state, target: null };
-  }
+  let position = state.position;
+  let facing = state.facing;
+  const target = state.target;
+  let waypoints = state.waypoints;
+  let remaining = speed * dt;
+  let changed = false;
 
-  const step = speed * dt;
-  const travel = Math.min(step, distance);
+  while (true) {
+    const legTarget = waypoints.length > 0 ? waypoints[0] : target;
+    const { dir, distance } = directionTo(position, legTarget);
 
-  if (map) {
-    const hit = distanceToObstacle(state.position, dir, travel, map, radius);
-    if (hit !== null && hit <= travel) {
-      const clear = Math.max(0, hit - COLLISION_SKIN);
+    if (distance === 0) {
+      if (waypoints.length > 0) {
+        waypoints = waypoints.slice(1);
+        changed = true;
+        continue;
+      }
       return {
-        position: {
-          x: state.position.x + dir.x * clear,
-          z: state.position.z + dir.z * clear,
-        },
-        facing: dir,
+        position: { ...target },
+        facing,
         target: null,
+        waypoints: [],
       };
     }
+
+    if (remaining <= 0) {
+      break;
+    }
+
+    const travel = Math.min(remaining, distance);
+
+    if (map) {
+      const hit = distanceToObstacle(position, dir, travel, map, radius);
+      if (hit !== null && hit <= travel) {
+        const clear = Math.max(0, hit - COLLISION_SKIN);
+        return {
+          position: {
+            x: position.x + dir.x * clear,
+            z: position.z + dir.z * clear,
+          },
+          facing: dir,
+          target: null,
+          waypoints: [],
+        };
+      }
+    }
+
+    if (remaining >= distance) {
+      position = { x: legTarget.x, z: legTarget.z };
+      remaining -= distance;
+      facing = dir;
+      changed = true;
+
+      if (waypoints.length > 0) {
+        waypoints = waypoints.slice(1);
+        continue;
+      }
+
+      return {
+        position: { ...target },
+        facing: dir,
+        target: null,
+        waypoints: [],
+      };
+    }
+
+    position = {
+      x: position.x + dir.x * remaining,
+      z: position.z + dir.z * remaining,
+    };
+    facing = dir;
+    changed = true;
+    break;
   }
 
-  if (step >= distance) {
-    return {
-      position: { ...state.target },
-      facing: dir,
-      target: null,
-    };
+  if (!changed) {
+    return state;
   }
 
   return {
-    position: {
-      x: state.position.x + dir.x * step,
-      z: state.position.z + dir.z * step,
-    },
-    facing: dir,
-    target: state.target,
+    position,
+    facing,
+    target,
+    waypoints,
   };
 }
