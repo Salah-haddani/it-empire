@@ -30,6 +30,24 @@ Open the printed URL in a browser.
 - `npm run preview` — serve the production build locally
 - `npm test` — unit tests (Vitest)
 
+## Deploy
+
+The game is served as Cloudflare Workers static assets from `dist/`
+(configured in `wrangler.jsonc`).
+
+First-time setup:
+
+1. Push this repository to GitHub.
+2. In the Cloudflare dashboard, go to **Workers & Pages** and choose
+   **Create** → **Connect to Git** (Workers Builds).
+3. Pick this repository and the `main` branch.
+4. Set the build command to `npm run build` and the output directory to `dist`.
+5. Save and deploy.
+
+Every push to `main` triggers a new build and deploy automatically.
+
+Live link: _add URL after the first deploy_
+
 ## Structure
 
 - `src/game/` — pure game logic (no Three.js): movement math and tests

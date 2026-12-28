@@ -23,3 +23,11 @@ Vite, TypeScript (strict), Three.js. No UI framework, no backend yet.
 - Before saying done: run `npm run build` and `npm test`.
 - Finish with a short list of changed files and how to test by hand.
 - Never commit secrets. The developer reviews and commits.
+
+## Creating tickets
+When asked for a ticket: follow docs/PLAN.md and the format in docs/tickets/.
+One small testable feature, next free number. No code.
+
+## Working on a ticket
+When asked to plan a ticket: give a short plan (files, dependencies,
+how to test) and wait. Implement only after I approve. Stay in scope.
