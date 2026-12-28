@@ -1,5 +1,16 @@
 import './style.css';
-import { createMovement, setTarget, stepMovement } from './game/movement';
+import {
+  createMovement,
+  setTarget,
+  stepMovement,
+  WALK_SPEED,
+} from './game/movement';
+import {
+  DEFAULT_MAP,
+  inBounds,
+  isBlocked,
+  worldToCell,
+} from './game/grid';
 import { createRenderer, createScene, resizeRenderer } from './render/scene';
 import { createWorld } from './render/world';
 import { createCharacter } from './render/character';
@@ -27,12 +38,22 @@ scene.add(marker);
 
 let state = createMovement(0, 0);
 
-onGroundPointer(renderer.domElement, camera, world.ground, (point) => {
-  state = setTarget(state, point);
-  marker.position.x = point.x;
-  marker.position.z = point.z;
-  marker.visible = true;
-});
+onGroundPointer(
+  renderer.domElement,
+  camera,
+  world.ground,
+  (point) => {
+    const cell = worldToCell(point);
+    if (!inBounds(cell) || isBlocked(DEFAULT_MAP, cell)) {
+      return;
+    }
+    state = setTarget(state, point);
+    marker.position.x = point.x;
+    marker.position.z = point.z;
+    marker.visible = true;
+  },
+  world.obstacles,
+);
 
 window.addEventListener('resize', () => resizeRenderer(renderer, camera));
 
@@ -42,7 +63,7 @@ renderer.setAnimationLoop((time) => {
   const deltaSeconds = (time - lastTime) / 1000;
   lastTime = time;
 
-  state = stepMovement(state, deltaSeconds);
+  state = stepMovement(state, deltaSeconds, WALK_SPEED, DEFAULT_MAP);
 
   character.position.set(state.position.x, 0, state.position.z);
   character.rotation.y = Math.atan2(state.facing.x, state.facing.z);

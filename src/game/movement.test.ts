@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createGridMap } from './grid';
 import {
+  CHARACTER_RADIUS,
   createMovement,
   MAX_FRAME_DELTA,
   setTarget,
@@ -110,5 +112,52 @@ describe('movement', () => {
     state = stepMovement(state, 0.1);
     expect(state.target).toBeNull();
     expect(state.position).toEqual({ x: 2, z: 2 });
+  });
+});
+
+describe('obstacle collision', () => {
+  // Cell (10, 10) spans x [0, 1], z [0, 1].
+  const map = createGridMap([{ col: 10, row: 10 }]);
+
+  it('stops at the obstacle edge without entering it', () => {
+    let state = setTarget(createMovement(-2, 0.5), { x: 3, z: 0.5 });
+    for (let i = 0; i < 100 && state.target; i++) {
+      state = stepMovement(state, 0.05, WALK_SPEED, map);
+    }
+
+    expect(state.target).toBeNull();
+    expect(state.position.x).toBeCloseTo(-CHARACTER_RADIUS, 2);
+    expect(state.position.z).toBeCloseTo(0.5, 5);
+
+    const stopped = stepMovement(
+      { ...state, target: { x: 3, z: 0.5 } },
+      0.05,
+      WALK_SPEED,
+      map,
+    );
+    expect(stopped.position).toEqual(state.position);
+    expect(stopped.target).toBeNull();
+  });
+
+  it('stops before a diagonal obstacle', () => {
+    let state = setTarget(createMovement(-2, -2), { x: 3, z: 3 });
+    for (let i = 0; i < 100 && state.target; i++) {
+      state = stepMovement(state, 0.05, WALK_SPEED, map);
+    }
+
+    expect(state.target).toBeNull();
+    // Closest point of the expanded square lies on its corner at (-r, -r).
+    expect(state.position.x).toBeCloseTo(-CHARACTER_RADIUS, 2);
+    expect(state.position.z).toBeCloseTo(-CHARACTER_RADIUS, 2);
+  });
+
+  it('reaches targets on open ground with a map', () => {
+    let state = setTarget(createMovement(-2, -2), { x: -1, z: -1 });
+    for (let i = 0; i < 100 && state.target; i++) {
+      state = stepMovement(state, 0.05, WALK_SPEED, map);
+    }
+
+    expect(state.target).toBeNull();
+    expect(state.position).toEqual({ x: -1, z: -1 });
   });
 });
