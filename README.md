@@ -46,7 +46,7 @@ First-time setup:
 
 Every push to `main` triggers a new build and deploy automatically.
 
-Live link: _add URL after the first deploy_
+Live link: https://it-empire.web-site-test.workers.dev/
 
 ## Structure
 
@@ -55,3 +55,4 @@ Live link: _add URL after the first deploy_
 - `src/input/` — mouse and touch input (ground raycasting)
 - `src/main.ts` — wires everything together and runs the game loop
 - `docs/` — roadmap, workflow and tickets
+
