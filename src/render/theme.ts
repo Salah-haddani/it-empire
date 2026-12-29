@@ -21,9 +21,11 @@ const palette = {
 export const theme = {
   ...palette,
   sceneBackground: palette.skyMiddle,
-  sunLight: palette.white,
-  skyLight: palette.white,
-  groundLight: palette.rock,
+  sunLight: palette.skyHorizon, // warm golden-hour sun
+  skyLight: palette.skyMiddle, // cool blue fill from above
+  groundLight: palette.dirt, // warm bounce from below
+  cloud: palette.white,
+  fogColor: palette.skyHorizon,
   ground: palette.grass,
   gridMajor: palette.grassDark,
   gridMinor: palette.dirt,

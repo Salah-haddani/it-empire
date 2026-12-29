@@ -14,6 +14,8 @@ import {
 } from './game/grid';
 import { findPath } from './game/pathfinding';
 import { createRenderer, createScene, resizeRenderer } from './render/scene';
+import { createSkyDome } from './render/skyDome';
+import { createClouds } from './render/clouds';
 import { createWorld } from './render/world';
 import { createCharacter } from './render/character';
 import { applyCamera, createCamera } from './render/camera';
@@ -52,11 +54,17 @@ if (!container) {
 }
 
 const scene = createScene();
+scene.add(createSkyDome());
 const renderer = createRenderer(container, loadQuality());
 const debugOverlay = createDebugOverlay(container);
 const camera = createCamera(window.innerWidth / window.innerHeight);
 const world = createWorld();
 scene.add(world.group);
+
+const clouds = createClouds({
+  motion: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+});
+scene.add(clouds.mesh);
 
 const character = createCharacter();
 scene.add(character.group);
@@ -317,6 +325,7 @@ renderer.setAnimationLoop((time) => {
 
   state = stepMovement(state, deltaSeconds, WALK_SPEED, map);
   cameraControls.update(deltaSeconds);
+  clouds.update(deltaSeconds);
 
   character.group.position.set(state.position.x, 0, state.position.z);
   character.group.rotation.y = Math.atan2(state.facing.x, state.facing.z);

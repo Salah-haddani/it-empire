@@ -22,8 +22,8 @@ Post-processing bloom, day/night cycle.
 - Do not break saves or existing features.
 
 ## Acceptance criteria
-- [ ] Character and objects cast clean shadows with no flicker or stripes
-- [ ] Clouds move slowly; disabled motion if reduced motion
-- [ ] Works with mouse and touch
-- [ ] `npm run build` and `npm test` pass
+- [x] Character and objects cast clean shadows with no flicker or stripes
+- [x] Clouds move slowly; disabled motion if reduced motion
+- [x] Works with mouse and touch
+- [x] `npm run build` and `npm test` pass
 - [ ] Developer checked it on a phone and saved a screenshot in docs/screenshots/

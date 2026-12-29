@@ -57,6 +57,8 @@ export function createBuildingsView(): BuildingsView {
       const mesh = new THREE.Mesh(appearance.geometry, appearance.material);
       const position = cellToWorld(building.cell);
       mesh.position.set(position.x, appearance.height, position.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.name = `building-${building.id}`;
       group.add(mesh);
       meshes.set(building.id, mesh);

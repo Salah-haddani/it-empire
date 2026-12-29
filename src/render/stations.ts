@@ -32,6 +32,7 @@ export function createStations(): StationsView {
 
     const beacon = new THREE.Mesh(beaconGeometry, beaconMaterial);
     beacon.position.set(position.x, 1.8, position.z);
+    beacon.castShadow = true;
     beacon.name = `station-beacon-${station.id}`;
 
     group.add(ring, beacon);

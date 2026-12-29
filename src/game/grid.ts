@@ -1,5 +1,7 @@
 export const GRID_SIZE = 20;
 export const CELL_SIZE = 1;
+/** Map size in world units. */
+export const WORLD_SIZE = GRID_SIZE * CELL_SIZE;
 
 export interface Point {
   x: number;
@@ -63,7 +65,7 @@ export function isBlocked(map: GridMap, cell: Cell): boolean {
 }
 
 export function worldToCell(point: Point): Cell {
-  const half = (GRID_SIZE * CELL_SIZE) / 2;
+  const half = WORLD_SIZE / 2;
   return {
     col: Math.floor((point.x + half) / CELL_SIZE),
     row: Math.floor((point.z + half) / CELL_SIZE),
@@ -71,7 +73,7 @@ export function worldToCell(point: Point): Cell {
 }
 
 export function cellToWorld(cell: Cell): Point {
-  const half = (GRID_SIZE * CELL_SIZE) / 2;
+  const half = WORLD_SIZE / 2;
   return {
     x: (cell.col + 0.5) * CELL_SIZE - half,
     z: (cell.row + 0.5) * CELL_SIZE - half,

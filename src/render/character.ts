@@ -25,6 +25,7 @@ export function createCharacter(): CharacterView {
     bodyMaterial,
   );
   body.position.y = 0.7;
+  body.castShadow = true;
   group.add(body);
 
   const visor = new THREE.Mesh(
@@ -32,6 +33,7 @@ export function createCharacter(): CharacterView {
     accentMaterial,
   );
   visor.position.set(0, 1.0, 0.3);
+  visor.castShadow = true;
   group.add(visor);
 
   const nose = new THREE.Mesh(
@@ -40,6 +42,7 @@ export function createCharacter(): CharacterView {
   );
   nose.rotation.x = Math.PI / 2;
   nose.position.set(0, 0.7, 0.45);
+  nose.castShadow = true;
   group.add(nose);
 
   return {
