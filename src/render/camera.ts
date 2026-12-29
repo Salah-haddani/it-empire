@@ -1,18 +1,19 @@
 import * as THREE from 'three';
-
-const OFFSET = new THREE.Vector3(0, 13, 11);
-const LOOK_HEIGHT = 0.5;
+import { cameraPose } from '../game/camera';
+import type { CameraState } from '../game/camera';
 
 export function createCamera(aspect: number): THREE.PerspectiveCamera {
   return new THREE.PerspectiveCamera(45, aspect, 0.1, 200);
 }
 
-/** Keeps the camera at a fixed angle, following the character on the ground. */
-export function followCharacter(
+/** Places the camera around the character at the given orbit pose. */
+export function applyCamera(
   camera: THREE.PerspectiveCamera,
+  state: CameraState,
   x: number,
   z: number,
 ): void {
-  camera.position.set(x + OFFSET.x, OFFSET.y, z + OFFSET.z);
-  camera.lookAt(x, LOOK_HEIGHT, z);
+  const pose = cameraPose(state, x, z);
+  camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+  camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
 }

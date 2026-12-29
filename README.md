@@ -22,6 +22,9 @@ Open the printed URL in a browser.
 - Click the ground with the mouse, or tap it on a touch screen, to move the character.
 - Clicking or tapping elsewhere changes the destination.
 - Clicks outside the ground are ignored.
+- Camera: right-drag rotates, mouse wheel zooms, `Q`/`E` rotate, `+`/`-` zoom.
+  On touch, drag with two fingers to rotate and pinch to zoom.
+- Dragging on the ground does not move the character.
 
 ## Offline and install
 

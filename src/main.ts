@@ -17,9 +17,14 @@ import { findPath } from './game/pathfinding';
 import { createRenderer, createScene, resizeRenderer } from './render/scene';
 import { createWorld } from './render/world';
 import { createCharacter } from './render/character';
-import { createCamera, followCharacter } from './render/camera';
+import { applyCamera, createCamera } from './render/camera';
 import { createTargetMarker } from './render/targetMarker';
+import { createStations } from './render/stations';
 import { onGroundPointer } from './input/groundPointer';
+import { createCameraControls } from './input/cameraControls';
+import { createCameraState } from './game/camera';
+import { findStationAt, stationAtCell, STATIONS } from './game/stations';
+import { createInfoCard } from './ui/infoCard';
 import { registerServiceWorker } from './pwa';
 
 const container = document.querySelector<HTMLDivElement>('#app');
@@ -39,7 +44,18 @@ scene.add(character);
 const marker = createTargetMarker();
 scene.add(marker);
 
+const stations = createStations();
+scene.add(stations.group);
+
+const infoCard = createInfoCard(container);
+
+const cameraControls = createCameraControls(
+  renderer.domElement,
+  createCameraState(),
+);
+
 let state = createMovement(0, 0);
+let visitStationId: string | null = null;
 
 onGroundPointer(
   renderer.domElement,
@@ -50,6 +66,8 @@ onGroundPointer(
     if (!inBounds(cell) || isBlocked(DEFAULT_MAP, cell)) {
       return;
     }
+    const station = stationAtCell(cell);
+    const target = station ? cellToWorld(station.cell) : point;
     const path = findPath(DEFAULT_MAP, worldToCell(state.position), cell);
     if (!path) {
       state = clearTarget(state);
@@ -58,9 +76,9 @@ onGroundPointer(
     }
     const waypoints =
       path.length > 1 ? path.map((pathCell) => cellToWorld(pathCell)) : [];
-    state = setPath(state, point, waypoints);
-    marker.position.x = point.x;
-    marker.position.z = point.z;
+    state = setPath(state, target, waypoints);
+    marker.position.x = target.x;
+    marker.position.z = target.z;
     marker.visible = true;
   },
   world.obstacles,
@@ -75,15 +93,32 @@ renderer.setAnimationLoop((time) => {
   lastTime = time;
 
   state = stepMovement(state, deltaSeconds, WALK_SPEED, DEFAULT_MAP);
+  cameraControls.update(deltaSeconds);
 
   character.position.set(state.position.x, 0, state.position.z);
   character.rotation.y = Math.atan2(state.facing.x, state.facing.z);
   marker.visible = state.target !== null;
 
-  followCharacter(camera, state.position.x, state.position.z);
+  const reachedStation =
+    state.target === null ? findStationAt(state.position, STATIONS) : null;
+  if (reachedStation) {
+    if (visitStationId !== reachedStation.id) {
+      visitStationId = reachedStation.id;
+      infoCard.open(reachedStation);
+    }
+  } else {
+    visitStationId = null;
+  }
+
+  applyCamera(
+    camera,
+    cameraControls.getState(),
+    state.position.x,
+    state.position.z,
+  );
   renderer.render(scene, camera);
 });
 
-followCharacter(camera, state.position.x, state.position.z);
+applyCamera(camera, cameraControls.getState(), state.position.x, state.position.z);
 
 registerServiceWorker();

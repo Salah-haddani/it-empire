@@ -2,9 +2,13 @@ import * as THREE from 'three';
 
 export type GroundPoint = { x: number; z: number };
 
+/** Maximum pointer travel in pixels that still counts as a click or tap. */
+const MAX_CLICK_DISTANCE = 6;
+
 /**
- * Calls `onGround` with the ground position for mouse clicks and taps on the
- * ground. Clicks blocked by an obstacle are ignored.
+ * Calls `onGround` with the ground position for mouse clicks and single-finger
+ * taps on the ground. Drags, multi-touch gestures and clicks blocked by an
+ * obstacle are ignored.
  */
 export function onGroundPointer(
   element: HTMLElement,
@@ -16,8 +20,54 @@ export function onGroundPointer(
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
+  let downId: number | null = null;
+  let downX = 0;
+  let downY = 0;
+  let validClick = false;
+
   element.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) {
+      return;
+    }
+    if (downId !== null) {
+      // A second finger turns the gesture into multi-touch.
+      validClick = false;
+      return;
+    }
+    downId = event.pointerId;
+    downX = event.clientX;
+    downY = event.clientY;
+    validClick = true;
+  });
+
+  element.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== downId) {
+      return;
+    }
+    const distance = Math.hypot(
+      event.clientX - downX,
+      event.clientY - downY,
+    );
+    if (distance > MAX_CLICK_DISTANCE) {
+      validClick = false;
+    }
+  });
+
+  element.addEventListener('pointercancel', (event) => {
+    if (event.pointerId === downId) {
+      downId = null;
+      validClick = false;
+    }
+  });
+
+  element.addEventListener('pointerup', (event) => {
+    if (event.pointerId !== downId) {
+      return;
+    }
+    const click = validClick;
+    downId = null;
+    validClick = false;
+    if (!click) {
       return;
     }
 
