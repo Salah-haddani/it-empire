@@ -24,9 +24,10 @@ import { onGroundPointer } from './input/groundPointer';
 import { createCameraControls } from './input/cameraControls';
 import { createCameraState } from './game/camera';
 import { findStationAt, stationAtCell, STATIONS } from './game/stations';
-import { awardCoinsForStation, createWallet } from './game/coins';
+import { awardCoinsForStation } from './game/coins';
 import { createInfoCard } from './ui/infoCard';
 import { createCoinCounter } from './ui/coinCounter';
+import { loadWallet, saveWallet } from './storage/localSave';
 import { registerServiceWorker } from './pwa';
 
 const container = document.querySelector<HTMLDivElement>('#app');
@@ -49,7 +50,7 @@ scene.add(marker);
 const stations = createStations();
 scene.add(stations.group);
 
-let wallet = createWallet();
+let wallet = loadWallet();
 const coinCounter = createCoinCounter(container);
 coinCounter.setCoins(wallet.coins);
 
@@ -57,6 +58,9 @@ const infoCard = createInfoCard(container, {
   onCorrectAnswer(station) {
     const result = awardCoinsForStation(wallet, station.id);
     wallet = result.wallet;
+    if (result.awarded > 0) {
+      saveWallet(wallet);
+    }
     coinCounter.setCoins(wallet.coins);
     return result.awarded;
   },
