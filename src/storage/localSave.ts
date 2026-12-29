@@ -1,22 +1,21 @@
-import { createWallet } from '../game/coins';
-import type { Wallet } from '../game/coins';
-import { decodeWallet, encodeWallet } from '../game/save';
+import { createSaveState, decodeSave, encodeSave } from '../game/save';
+import type { SaveState } from '../game/save';
 
 const STORAGE_KEY = 'it-empire.save';
 
-export function loadWallet(): Wallet {
+export function loadSave(): SaveState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw === null ? createWallet() : decodeWallet(raw);
+    return raw === null ? createSaveState() : decodeSave(raw);
   } catch {
-    return createWallet();
+    return createSaveState();
   }
 }
 
-export function saveWallet(wallet: Wallet): void {
+export function saveSave(state: SaveState): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, encodeWallet(wallet));
+    window.localStorage.setItem(STORAGE_KEY, encodeSave(state));
   } catch {
-    // Storage unavailable; keep playing with the in-memory wallet.
+    // Storage unavailable; keep playing with the in-memory state.
   }
 }

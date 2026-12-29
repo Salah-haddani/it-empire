@@ -1,0 +1,149 @@
+import type { Wallet } from './coins';
+import {
+  cellKey,
+  createGridMap,
+  DEFAULT_MAP,
+  inBounds,
+  isBlocked,
+  OBSTACLE_CELLS,
+} from './grid';
+import type { Cell, GridMap } from './grid';
+import { stationAtCell } from './stations';
+
+export type BuildingKind = 'box' | 'wall';
+
+export interface Building {
+  readonly id: string;
+  readonly kind: BuildingKind;
+  readonly cell: Cell;
+}
+
+export const IT_BOX_COST = 20;
+export const WALL_COST = 5;
+
+export const BUILDING_COSTS: Readonly<Record<BuildingKind, number>> = {
+  box: IT_BOX_COST,
+  wall: WALL_COST,
+};
+
+export type PlacementFailure =
+  | 'out-of-bounds'
+  | 'blocked'
+  | 'station'
+  | 'character'
+  | 'occupied'
+  | 'not-enough-coins';
+
+export type PlacementResult =
+  | {
+      readonly ok: true;
+      readonly buildings: Building[];
+      readonly wallet: Wallet;
+      readonly building: Building;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: PlacementFailure;
+    };
+
+function sameCell(a: Cell, b: Cell): boolean {
+  return a.col === b.col && a.row === b.row;
+}
+
+export function placementFailure(
+  buildings: readonly Building[],
+  cell: Cell,
+  characterCell: Cell,
+): PlacementFailure | null {
+  if (!inBounds(cell)) {
+    return 'out-of-bounds';
+  }
+  if (isBlocked(DEFAULT_MAP, cell)) {
+    return 'blocked';
+  }
+  if (stationAtCell(cell) !== null) {
+    return 'station';
+  }
+  if (sameCell(cell, characterCell)) {
+    return 'character';
+  }
+  if (buildings.some((building) => sameCell(building.cell, cell))) {
+    return 'occupied';
+  }
+  return null;
+}
+
+export function canPlaceBuilding(
+  buildings: readonly Building[],
+  cell: Cell,
+  characterCell: Cell,
+): boolean {
+  return placementFailure(buildings, cell, characterCell) === null;
+}
+
+function nextBuildingId(buildings: readonly Building[]): string {
+  let maxId = 0;
+  for (const building of buildings) {
+    const match = /^building-(\d+)$/.exec(building.id);
+    if (match) {
+      maxId = Math.max(maxId, Number(match[1]));
+    }
+  }
+
+  const existingIds = new Set(buildings.map((building) => building.id));
+  let nextId = maxId + 1;
+  while (existingIds.has(`building-${nextId}`)) {
+    nextId += 1;
+  }
+  return `building-${nextId}`;
+}
+
+export function placeBuilding(
+  buildings: readonly Building[],
+  wallet: Wallet,
+  kind: BuildingKind,
+  cell: Cell,
+  characterCell: Cell,
+): PlacementResult {
+  const failure = placementFailure(buildings, cell, characterCell);
+  if (failure !== null) {
+    return { ok: false, reason: failure };
+  }
+
+  const cost = BUILDING_COSTS[kind];
+  if (wallet.coins < cost) {
+    return { ok: false, reason: 'not-enough-coins' };
+  }
+
+  const building: Building = {
+    id: nextBuildingId(buildings),
+    kind,
+    cell: { col: cell.col, row: cell.row },
+  };
+
+  return {
+    ok: true,
+    buildings: [...buildings, building],
+    wallet: {
+      coins: wallet.coins - cost,
+      rewardedStationIds: [...wallet.rewardedStationIds],
+    },
+    building,
+  };
+}
+
+/** Returns the fixed obstacle map extended with all placed buildings. */
+export function mapWithBuildings(buildings: readonly Building[]): GridMap {
+  const blockedCells: Cell[] = [...OBSTACLE_CELLS];
+  const seen = new Set(blockedCells.map(cellKey));
+
+  for (const building of buildings) {
+    const key = cellKey(building.cell);
+    if (!seen.has(key)) {
+      seen.add(key);
+      blockedCells.push({ col: building.cell.col, row: building.cell.row });
+    }
+  }
+
+  return createGridMap(blockedCells);
+}

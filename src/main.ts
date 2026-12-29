@@ -8,7 +8,6 @@ import {
 } from './game/movement';
 import {
   cellToWorld,
-  DEFAULT_MAP,
   inBounds,
   isBlocked,
   worldToCell,
@@ -20,14 +19,21 @@ import { createCharacter } from './render/character';
 import { applyCamera, createCamera } from './render/camera';
 import { createTargetMarker } from './render/targetMarker';
 import { createStations } from './render/stations';
+import { createBuildingsView } from './render/buildings';
 import { onGroundPointer } from './input/groundPointer';
 import { createCameraControls } from './input/cameraControls';
 import { createCameraState } from './game/camera';
 import { findStationAt, stationAtCell, STATIONS } from './game/stations';
 import { awardCoinsForStation } from './game/coins';
+import {
+  mapWithBuildings,
+  placeBuilding,
+  type PlacementFailure,
+} from './game/buildings';
 import { createInfoCard } from './ui/infoCard';
 import { createCoinCounter } from './ui/coinCounter';
-import { loadWallet, saveWallet } from './storage/localSave';
+import { createBuildPanel } from './ui/buildPanel';
+import { loadSave, saveSave } from './storage/localSave';
 import { registerServiceWorker } from './pwa';
 
 const container = document.querySelector<HTMLDivElement>('#app');
@@ -50,16 +56,48 @@ scene.add(marker);
 const stations = createStations();
 scene.add(stations.group);
 
-let wallet = loadWallet();
+const saved = loadSave();
+let wallet = saved.wallet;
+let buildings = saved.buildings;
+let map = mapWithBuildings(buildings);
+
+const buildingsView = createBuildingsView();
+scene.add(buildingsView.group);
+const clickObstacles = [...world.obstacles];
+for (const building of buildings) {
+  clickObstacles.push(buildingsView.add(building));
+}
+
 const coinCounter = createCoinCounter(container);
 coinCounter.setCoins(wallet.coins);
+
+let state = createMovement(0, 0);
+let visitStationId: string | null = null;
+
+const buildPanel = createBuildPanel(container, {
+  onModeChange(active) {
+    if (active) {
+      state = clearTarget(state);
+      marker.visible = false;
+    }
+  },
+});
+
+const PLACEMENT_MESSAGES: Record<PlacementFailure, string> = {
+  'out-of-bounds': 'Cannot build outside the map.',
+  blocked: 'That cell is blocked.',
+  station: 'Cannot build on a station.',
+  character: 'Cannot build on your character.',
+  occupied: 'That cell already has a building.',
+  'not-enough-coins': 'Not enough coins.',
+};
 
 const infoCard = createInfoCard(container, {
   onCorrectAnswer(station) {
     const result = awardCoinsForStation(wallet, station.id);
     wallet = result.wallet;
     if (result.awarded > 0) {
-      saveWallet(wallet);
+      saveSave({ wallet, buildings });
     }
     coinCounter.setCoins(wallet.coins);
     return result.awarded;
@@ -71,21 +109,47 @@ const cameraControls = createCameraControls(
   createCameraState(),
 );
 
-let state = createMovement(0, 0);
-let visitStationId: string | null = null;
-
 onGroundPointer(
   renderer.domElement,
   camera,
   world.ground,
-  (point) => {
+  (point, blockedCell) => {
+    if (buildPanel.isActive()) {
+      const cell = blockedCell ?? worldToCell(point);
+      const result = placeBuilding(
+        buildings,
+        wallet,
+        buildPanel.getKind(),
+        cell,
+        worldToCell(state.position),
+      );
+      if (!result.ok) {
+        buildPanel.setMessage(PLACEMENT_MESSAGES[result.reason]);
+        return;
+      }
+
+      buildings = result.buildings;
+      wallet = result.wallet;
+      map = mapWithBuildings(buildings);
+      clickObstacles.push(buildingsView.add(result.building));
+      coinCounter.setCoins(wallet.coins);
+      saveSave({ wallet, buildings });
+      state = clearTarget(state);
+      marker.visible = false;
+      buildPanel.setMessage('');
+      return;
+    }
+
+    if (blockedCell !== null) {
+      return;
+    }
     const cell = worldToCell(point);
-    if (!inBounds(cell) || isBlocked(DEFAULT_MAP, cell)) {
+    if (!inBounds(cell) || isBlocked(map, cell)) {
       return;
     }
     const station = stationAtCell(cell);
     const target = station ? cellToWorld(station.cell) : point;
-    const path = findPath(DEFAULT_MAP, worldToCell(state.position), cell);
+    const path = findPath(map, worldToCell(state.position), cell);
     if (!path) {
       state = clearTarget(state);
       marker.visible = false;
@@ -98,7 +162,7 @@ onGroundPointer(
     marker.position.z = target.z;
     marker.visible = true;
   },
-  world.obstacles,
+  clickObstacles,
 );
 
 window.addEventListener('resize', () => resizeRenderer(renderer, camera));
@@ -109,7 +173,7 @@ renderer.setAnimationLoop((time) => {
   const deltaSeconds = (time - lastTime) / 1000;
   lastTime = time;
 
-  state = stepMovement(state, deltaSeconds, WALK_SPEED, DEFAULT_MAP);
+  state = stepMovement(state, deltaSeconds, WALK_SPEED, map);
   cameraControls.update(deltaSeconds);
 
   character.position.set(state.position.x, 0, state.position.z);
@@ -117,7 +181,9 @@ renderer.setAnimationLoop((time) => {
   marker.visible = state.target !== null;
 
   const reachedStation =
-    state.target === null ? findStationAt(state.position, STATIONS) : null;
+    state.target === null && !buildPanel.isActive()
+      ? findStationAt(state.position, STATIONS)
+      : null;
   if (reachedStation) {
     if (visitStationId !== reachedStation.id) {
       visitStationId = reachedStation.id;

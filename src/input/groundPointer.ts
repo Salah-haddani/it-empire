@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { worldToCell, type Cell } from '../game/grid';
 
 export type GroundPoint = { x: number; z: number };
 
@@ -6,15 +7,15 @@ export type GroundPoint = { x: number; z: number };
 const MAX_CLICK_DISTANCE = 6;
 
 /**
- * Calls `onGround` with the ground position for mouse clicks and single-finger
- * taps on the ground. Drags, multi-touch gestures and clicks blocked by an
- * obstacle are ignored.
+ * Calls `onGround` for mouse clicks and single-finger taps on the ground or
+ * an obstacle. For ground hits, the second argument is null; for obstacle hits
+ * it is the obstacle's cell. Drags and multi-touch gestures are ignored.
  */
 export function onGroundPointer(
   element: HTMLElement,
   camera: THREE.PerspectiveCamera,
   ground: THREE.Object3D,
-  onGround: (point: GroundPoint) => void,
+  onGround: (point: GroundPoint, blockedCell: Cell | null) => void,
   obstacles: THREE.Object3D[] = [],
 ): void {
   const raycaster = new THREE.Raycaster();
@@ -80,10 +81,18 @@ export function onGroundPointer(
     camera.updateMatrixWorld();
     raycaster.setFromCamera(ndc, camera);
     const hit = raycaster.intersectObjects([ground, ...obstacles], false)[0];
-    if (!hit || hit.object !== ground) {
+    if (!hit) {
+      return;
+    }
+    if (hit.object !== ground) {
+      const cell = worldToCell({
+        x: hit.object.position.x,
+        z: hit.object.position.z,
+      });
+      onGround({ x: hit.point.x, z: hit.point.z }, cell);
       return;
     }
 
-    onGround({ x: hit.point.x, z: hit.point.z });
+    onGround({ x: hit.point.x, z: hit.point.z }, null);
   });
 }
