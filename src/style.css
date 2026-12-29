@@ -89,6 +89,62 @@ canvas {
   display: none;
 }
 
+.rename-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(260px, 100%);
+}
+
+.rename-editor[hidden] {
+  display: none;
+}
+
+.rename-heading {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.rename-input {
+  padding: 8px 10px;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 0.95rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.rename-input:focus-visible {
+  outline: 2px solid #1f2937;
+  outline-offset: 2px;
+}
+
+.rename-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.rename-action {
+  padding: 8px 12px;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #1f2937;
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rename-action:focus-visible {
+  outline: 2px solid #1f2937;
+  outline-offset: 2px;
+}
+
 .build-message {
   margin: 0;
   max-width: 240px;

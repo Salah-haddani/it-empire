@@ -3,11 +3,14 @@ import {
   BUILDING_COSTS,
   BUILDING_REFUNDS,
   buildingAtCell,
+  buildingLabel,
   IT_BOX_COST,
   mapWithBuildings,
+  MAX_BUILDING_NAME_LENGTH,
   placeBuilding,
   refundForKind,
   removeBuilding,
+  renameBuilding,
   WALL_COST,
   type Building,
 } from './buildings';
@@ -205,6 +208,124 @@ describe('buildings on the map', () => {
     expect(state.target).toBeNull();
     expect(state.position.x).toBeCloseTo(-CHARACTER_RADIUS, 2);
     expect(state.position.z).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('renameBuilding', () => {
+  const box: Building = {
+    id: 'building-1',
+    kind: 'box',
+    cell: { col: 2, row: 2 },
+  };
+  const wall: Building = {
+    id: 'building-2',
+    kind: 'wall',
+    cell: { col: 3, row: 2 },
+  };
+
+  it('renames a building with a trimmed name without mutating inputs', () => {
+    const buildings = [box, wall];
+    const copy = structuredClone(buildings);
+
+    const result = renameBuilding(buildings, box.id, '  My server  ');
+
+    expect(result).toEqual({
+      ok: true,
+      buildings: [
+        { ...box, name: 'My server' },
+        wall,
+      ],
+      building: { ...box, name: 'My server' },
+    });
+    expect(buildings).toEqual(copy);
+  });
+
+  it('clears the custom name when the trimmed name is empty', () => {
+    const named: Building = { ...box, name: 'Old name' };
+    const result = renameBuilding([named, wall], box.id, '   ');
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.building).toEqual(box);
+    expect('name' in result.building).toBe(false);
+    expect(result.buildings).toEqual([box, wall]);
+  });
+
+  it('accepts names up to the maximum length', () => {
+    const name = 'x'.repeat(MAX_BUILDING_NAME_LENGTH);
+    const result = renameBuilding([box], box.id, name);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.building.name).toBe(name);
+    }
+  });
+
+  it('rejects names over the limit and leaves buildings unchanged', () => {
+    const buildings = [{ ...box, name: 'Keep me' }, wall];
+    const copy = structuredClone(buildings);
+
+    expect(
+      renameBuilding(
+        buildings,
+        box.id,
+        'x'.repeat(MAX_BUILDING_NAME_LENGTH + 1),
+      ),
+    ).toEqual({ ok: false, reason: 'invalid-name' });
+    expect(buildings).toEqual(copy);
+  });
+
+  it('fails on an unknown id and changes nothing', () => {
+    const buildings = [box];
+    expect(renameBuilding(buildings, 'missing', 'New name')).toEqual({
+      ok: false,
+      reason: 'not-found',
+    });
+    expect(buildings).toEqual([box]);
+  });
+
+  it('uses the custom name or the kind default as display label', () => {
+    expect(buildingLabel(box)).toBe('IT box');
+    expect(buildingLabel(wall)).toBe('Wall');
+    expect(buildingLabel({ ...box, name: 'Backend' })).toBe('Backend');
+  });
+
+  it('places new buildings without a name and keeps existing names', () => {
+    const named: Building = { ...box, name: 'Backend' };
+    const result = placeBuilding(
+      [named],
+      walletWith(30),
+      'wall',
+      { col: 4, row: 2 },
+      CHARACTER_CELL,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.buildings[0]).toEqual(named);
+    expect(result.buildings[1]).toEqual({
+      id: 'building-2',
+      kind: 'wall',
+      cell: { col: 4, row: 2 },
+    });
+    expect('name' in result.buildings[1]).toBe(false);
+  });
+
+  it('removes a named building by id and refunds it', () => {
+    const named: Building = { ...box, name: 'Backend' };
+    const result = removeBuilding([named, wall], walletWith(0), named.id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.building).toEqual(named);
+    expect(result.buildings).toEqual([wall]);
+    expect(result.wallet.coins).toBe(BUILDING_REFUNDS.box);
   });
 });
 

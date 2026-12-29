@@ -16,10 +16,21 @@ export interface Building {
   readonly id: string;
   readonly kind: BuildingKind;
   readonly cell: Cell;
+  readonly name?: string;
 }
 
 export const IT_BOX_COST = 20;
 export const WALL_COST = 5;
+export const MAX_BUILDING_NAME_LENGTH = 24;
+
+export const DEFAULT_BUILDING_LABELS: Readonly<Record<BuildingKind, string>> = {
+  box: 'IT box',
+  wall: 'Wall',
+};
+
+export function buildingLabel(building: Building): string {
+  return building.name ?? DEFAULT_BUILDING_LABELS[building.kind];
+}
 
 export const BUILDING_COSTS: Readonly<Record<BuildingKind, number>> = {
   box: IT_BOX_COST,
@@ -179,6 +190,55 @@ export type RemovalResult =
       readonly ok: false;
       readonly reason: RemovalFailure;
     };
+
+export type RenameFailure = 'not-found' | 'invalid-name';
+
+export type RenameResult =
+  | {
+      readonly ok: true;
+      readonly buildings: Building[];
+      readonly building: Building;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: RenameFailure;
+    };
+
+export function renameBuilding(
+  buildings: readonly Building[],
+  id: string,
+  rawName: string,
+): RenameResult {
+  const building = buildings.find((item) => item.id === id);
+  if (!building) {
+    return { ok: false, reason: 'not-found' };
+  }
+
+  const name = rawName.trim();
+  if (name.length > MAX_BUILDING_NAME_LENGTH) {
+    return { ok: false, reason: 'invalid-name' };
+  }
+
+  const updated: Building =
+    name.length === 0
+      ? {
+          id: building.id,
+          kind: building.kind,
+          cell: { col: building.cell.col, row: building.cell.row },
+        }
+      : {
+          id: building.id,
+          kind: building.kind,
+          cell: { col: building.cell.col, row: building.cell.row },
+          name,
+        };
+
+  return {
+    ok: true,
+    buildings: buildings.map((item) => (item.id === id ? updated : item)),
+    building: updated,
+  };
+}
 
 export function removeBuilding(
   buildings: readonly Building[],

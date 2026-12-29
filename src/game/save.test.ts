@@ -2,15 +2,52 @@ import { describe, expect, it } from 'vitest';
 import { createSaveState, decodeSave, encodeSave, SAVE_VERSION } from './save';
 
 describe('save', () => {
-  it('round-trips a wallet and buildings', () => {
+  it('round-trips a wallet and buildings with optional names', () => {
     const state = {
       wallet: { coins: 30, rewardedStationIds: ['hardware', 'networks'] },
       buildings: [
-        { id: 'building-1', kind: 'box' as const, cell: { col: 1, row: 2 } },
+        {
+          id: 'building-1',
+          kind: 'box' as const,
+          cell: { col: 1, row: 2 },
+          name: 'Backend',
+        },
         { id: 'building-2', kind: 'wall' as const, cell: { col: 4, row: 4 } },
       ],
     };
     expect(decodeSave(encodeSave(state))).toEqual(state);
+  });
+
+  it('omits the name field for unnamed buildings', () => {
+    const raw = encodeSave({
+      wallet: { coins: 10, rewardedStationIds: [] },
+      buildings: [
+        { id: 'building-1', kind: 'box', cell: { col: 1, row: 2 } },
+      ],
+    });
+    expect(raw).not.toContain('"name"');
+  });
+
+  it('loads version 2 building saves with no custom names', () => {
+    const raw = JSON.stringify({
+      version: 2,
+      coins: 20,
+      rewardedStationIds: ['software'],
+      buildings: [
+        {
+          id: 'building-1',
+          kind: 'box',
+          cell: { col: 1, row: 2 },
+          name: 'Ignored',
+        },
+      ],
+    });
+    expect(decodeSave(raw)).toEqual({
+      wallet: { coins: 20, rewardedStationIds: ['software'] },
+      buildings: [
+        { id: 'building-1', kind: 'box', cell: { col: 1, row: 2 } },
+      ],
+    });
   });
 
   it('saves and restores an empty state', () => {
@@ -124,6 +161,46 @@ describe('save', () => {
       [
         { id: 'building-1', kind: 'box', cell: { col: 1, row: 1 } },
         { id: 'building-2', kind: 'wall', cell: { col: 1, row: 1 } },
+      ],
+      [
+        {
+          id: 'building-1',
+          kind: 'box',
+          cell: { col: 1, row: 1 },
+          name: 42,
+        },
+      ],
+      [
+        {
+          id: 'building-1',
+          kind: 'box',
+          cell: { col: 1, row: 1 },
+          name: '',
+        },
+      ],
+      [
+        {
+          id: 'building-1',
+          kind: 'box',
+          cell: { col: 1, row: 1 },
+          name: '   ',
+        },
+      ],
+      [
+        {
+          id: 'building-1',
+          kind: 'box',
+          cell: { col: 1, row: 1 },
+          name: ' padded ',
+        },
+      ],
+      [
+        {
+          id: 'building-1',
+          kind: 'box',
+          cell: { col: 1, row: 1 },
+          name: 'x'.repeat(25),
+        },
       ],
     ];
 

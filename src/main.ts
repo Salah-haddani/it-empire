@@ -27,11 +27,13 @@ import { findStationAt, stationAtCell, STATIONS } from './game/stations';
 import { awardCoinsForStation } from './game/coins';
 import {
   buildingAtCell,
+  buildingLabel,
   mapWithBuildings,
+  MAX_BUILDING_NAME_LENGTH,
   placeBuilding,
-  removeBuilding,
   refundForKind,
-  type BuildingKind,
+  removeBuilding,
+  renameBuilding,
   type PlacementFailure,
 } from './game/buildings';
 import { createInfoCard } from './ui/infoCard';
@@ -77,20 +79,55 @@ coinCounter.setCoins(wallet.coins);
 
 let state = createMovement(0, 0);
 let visitStationId: string | null = null;
+let renameTargetId: string | null = null;
 
 const buildPanel = createBuildPanel(container, {
   onModeChange(active) {
+    renameTargetId = null;
     if (active) {
       state = clearTarget(state);
       marker.visible = false;
     }
   },
-});
+  onRenameModeChange(active) {
+    renameTargetId = null;
+    if (active) {
+      state = clearTarget(state);
+      marker.visible = false;
+    }
+  },
+  onCancelRename() {
+    renameTargetId = null;
+  },
+  onSaveName(rawName) {
+    if (renameTargetId === null) {
+      return;
+    }
+    const result = renameBuilding(buildings, renameTargetId, rawName);
+    if (!result.ok) {
+      if (result.reason === 'invalid-name') {
+        buildPanel.setMessage(
+          `Name is too long (max ${MAX_BUILDING_NAME_LENGTH} characters).`,
+        );
+      } else {
+        renameTargetId = null;
+        buildPanel.clearSelection();
+        buildPanel.setMessage('That building is already gone.');
+      }
+      return;
+    }
 
-const BUILDING_NAMES: Record<BuildingKind, string> = {
-  box: 'IT box',
-  wall: 'Wall',
-};
+    buildings = result.buildings;
+    saveSave({ wallet, buildings });
+    renameTargetId = null;
+    buildPanel.clearSelection();
+    buildPanel.setMessage(
+      result.building.name
+        ? `Named "${result.building.name}".`
+        : `Name cleared (${buildingLabel(result.building)}).`,
+    );
+  },
+});
 
 const PLACEMENT_MESSAGES: Record<PlacementFailure, string> = {
   'out-of-bounds': 'Cannot build outside the map.',
@@ -126,6 +163,17 @@ onGroundPointer(
     if (buildPanel.isActive()) {
       const cell = blockedCell ?? worldToCell(point);
       const existing = buildingAtCell(buildings, cell);
+      if (buildPanel.isRenameMode()) {
+        if (existing === null) {
+          return;
+        }
+        renameTargetId = existing.id;
+        buildPanel.selectBuilding(
+          buildingLabel(existing),
+          existing.name ?? '',
+        );
+        return;
+      }
       if (existing !== null) {
         const result = removeBuilding(buildings, wallet, existing.id);
         if (!result.ok) {
@@ -148,7 +196,7 @@ onGroundPointer(
         state = clearTarget(state);
         marker.visible = false;
         buildPanel.setMessage(
-          `Removed ${BUILDING_NAMES[existing.kind]} (+${refundForKind(existing.kind)} coins).`,
+          `Removed ${buildingLabel(existing)} (+${refundForKind(existing.kind)} coins).`,
         );
         return;
       }

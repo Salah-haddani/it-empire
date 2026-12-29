@@ -1,11 +1,16 @@
-import type { Building, BuildingKind } from './buildings';
+import {
+  MAX_BUILDING_NAME_LENGTH,
+  type Building,
+  type BuildingKind,
+} from './buildings';
 import { createWallet, type Wallet } from './coins';
 import { cellKey, DEFAULT_MAP, inBounds, isBlocked } from './grid';
 import type { Cell } from './grid';
 import { STATIONS, stationAtCell } from './stations';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const LEGACY_WALLET_VERSION = 1;
+const LEGACY_BUILDINGS_VERSION = 2;
 
 export interface SaveState {
   readonly wallet: Wallet;
@@ -74,7 +79,25 @@ function readKind(value: unknown): BuildingKind | null {
   return value === 'box' || value === 'wall' ? value : null;
 }
 
-function readBuildings(value: unknown): Building[] | null {
+function readName(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > MAX_BUILDING_NAME_LENGTH ||
+    trimmed !== value
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
+function readBuildings(
+  value: unknown,
+  allowNames: boolean,
+): Building[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
@@ -87,7 +110,7 @@ function readBuildings(value: unknown): Building[] | null {
     if (!isObject(item)) {
       return null;
     }
-    const { id, kind, cell } = item;
+    const { id, kind, cell, name } = item;
     if (typeof id !== 'string' || id.trim().length === 0 || ids.has(id)) {
       return null;
     }
@@ -96,6 +119,14 @@ function readBuildings(value: unknown): Building[] | null {
     if (buildingKind === null || buildingCell === null) {
       return null;
     }
+    let buildingName: string | undefined;
+    if (allowNames && name !== undefined) {
+      const parsedName = readName(name);
+      if (parsedName === null) {
+        return null;
+      }
+      buildingName = parsedName;
+    }
     const key = cellKey(buildingCell);
     if (cells.has(key)) {
       return null;
@@ -103,7 +134,11 @@ function readBuildings(value: unknown): Building[] | null {
 
     ids.add(id);
     cells.add(key);
-    buildings.push({ id, kind: buildingKind, cell: buildingCell });
+    buildings.push(
+      buildingName === undefined
+        ? { id, kind: buildingKind, cell: buildingCell }
+        : { id, kind: buildingKind, cell: buildingCell, name: buildingName },
+    );
   }
 
   return buildings;
@@ -118,6 +153,7 @@ export function encodeSave(state: SaveState): string {
       id: building.id,
       kind: building.kind,
       cell: { col: building.cell.col, row: building.cell.row },
+      ...(building.name ? { name: building.name } : {}),
     })),
   });
 }
@@ -139,12 +175,21 @@ export function decodeSave(raw: string): SaveState {
     return wallet === null ? createSaveState() : { wallet, buildings: [] };
   }
 
+  if (parsed.version === LEGACY_BUILDINGS_VERSION) {
+    const wallet = readWallet(parsed);
+    const buildings = readBuildings(parsed.buildings, false);
+    if (wallet === null || buildings === null) {
+      return createSaveState();
+    }
+    return { wallet, buildings };
+  }
+
   if (parsed.version !== SAVE_VERSION) {
     return createSaveState();
   }
 
   const wallet = readWallet(parsed);
-  const buildings = readBuildings(parsed.buildings);
+  const buildings = readBuildings(parsed.buildings, true);
   if (wallet === null || buildings === null) {
     return createSaveState();
   }
