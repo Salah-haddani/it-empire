@@ -36,9 +36,11 @@ import {
   renameBuilding,
   type PlacementFailure,
 } from './game/buildings';
+import { buySkin, equipSkin, skinById } from './game/skins';
 import { createInfoCard } from './ui/infoCard';
 import { createCoinCounter } from './ui/coinCounter';
 import { createBuildPanel } from './ui/buildPanel';
+import { createShopPanel } from './ui/shopPanel';
 import { loadSave, saveSave } from './storage/localSave';
 import { registerServiceWorker } from './pwa';
 
@@ -54,7 +56,7 @@ const world = createWorld();
 scene.add(world.group);
 
 const character = createCharacter();
-scene.add(character);
+scene.add(character.group);
 
 const marker = createTargetMarker();
 scene.add(marker);
@@ -65,6 +67,8 @@ scene.add(stations.group);
 const saved = loadSave();
 let wallet = saved.wallet;
 let buildings = saved.buildings;
+let skins = saved.skins;
+character.applySkin(skinById(skins.equippedSkinId));
 let map = mapWithBuildings(buildings);
 
 const buildingsView = createBuildingsView();
@@ -118,7 +122,7 @@ const buildPanel = createBuildPanel(container, {
     }
 
     buildings = result.buildings;
-    saveSave({ wallet, buildings });
+    saveSave({ wallet, buildings, skins });
     renameTargetId = null;
     buildPanel.clearSelection();
     buildPanel.setMessage(
@@ -143,12 +147,59 @@ const infoCard = createInfoCard(container, {
     const result = awardCoinsForStation(wallet, station.id);
     wallet = result.wallet;
     if (result.awarded > 0) {
-      saveSave({ wallet, buildings });
+      saveSave({ wallet, buildings, skins });
     }
     coinCounter.setCoins(wallet.coins);
     return result.awarded;
   },
 });
+
+const BUY_MESSAGES = {
+  'unknown-skin': 'That skin is not available.',
+  'already-owned': 'You already own that skin.',
+  'not-enough-coins': 'Not enough coins.',
+} as const;
+
+const shopPanel = createShopPanel(container, {
+  onOpenChange(open) {
+    if (open) {
+      buildPanel.setActive(false);
+      state = clearTarget(state);
+      marker.visible = false;
+    }
+  },
+  onBuy(skinId) {
+    const result = buySkin(skins, wallet, skinId);
+    if (!result.ok) {
+      shopPanel.setMessage(BUY_MESSAGES[result.reason]);
+      return;
+    }
+    skins = result.skins;
+    wallet = result.wallet;
+    coinCounter.setCoins(wallet.coins);
+    character.applySkin(result.skin);
+    shopPanel.refresh(skins);
+    saveSave({ wallet, buildings, skins });
+    shopPanel.setMessage(`Bought ${result.skin.label}.`);
+  },
+  onEquip(skinId) {
+    const result = equipSkin(skins, skinId);
+    if (!result.ok) {
+      shopPanel.setMessage(
+        result.reason === 'not-owned'
+          ? 'You do not own that skin.'
+          : 'That skin is not available.',
+      );
+      return;
+    }
+    skins = result.skins;
+    character.applySkin(result.skin);
+    shopPanel.refresh(skins);
+    saveSave({ wallet, buildings, skins });
+    shopPanel.setMessage(`Equipped ${result.skin.label}.`);
+  },
+});
+shopPanel.refresh(skins);
 
 const cameraControls = createCameraControls(
   renderer.domElement,
@@ -160,6 +211,9 @@ onGroundPointer(
   camera,
   world.ground,
   (point, blockedCell) => {
+    if (shopPanel.isOpen()) {
+      return;
+    }
     if (buildPanel.isActive()) {
       const cell = blockedCell ?? worldToCell(point);
       const existing = buildingAtCell(buildings, cell);
@@ -192,7 +246,7 @@ onGroundPointer(
           }
         }
         coinCounter.setCoins(wallet.coins);
-        saveSave({ wallet, buildings });
+        saveSave({ wallet, buildings, skins });
         state = clearTarget(state);
         marker.visible = false;
         buildPanel.setMessage(
@@ -218,7 +272,7 @@ onGroundPointer(
       map = mapWithBuildings(buildings);
       clickObstacles.push(buildingsView.add(result.building));
       coinCounter.setCoins(wallet.coins);
-      saveSave({ wallet, buildings });
+      saveSave({ wallet, buildings, skins });
       state = clearTarget(state);
       marker.visible = false;
       buildPanel.setMessage('');
@@ -261,12 +315,14 @@ renderer.setAnimationLoop((time) => {
   state = stepMovement(state, deltaSeconds, WALK_SPEED, map);
   cameraControls.update(deltaSeconds);
 
-  character.position.set(state.position.x, 0, state.position.z);
-  character.rotation.y = Math.atan2(state.facing.x, state.facing.z);
+  character.group.position.set(state.position.x, 0, state.position.z);
+  character.group.rotation.y = Math.atan2(state.facing.x, state.facing.z);
   marker.visible = state.target !== null;
 
   const reachedStation =
-    state.target === null && !buildPanel.isActive()
+    state.target === null &&
+    !buildPanel.isActive() &&
+    !shopPanel.isOpen()
       ? findStationAt(state.position, STATIONS)
       : null;
   if (reachedStation) {

@@ -12,6 +12,7 @@ export interface BuildPanelOptions {
 
 export interface BuildPanel {
   isActive(): boolean;
+  setActive(active: boolean): void;
   isRenameMode(): boolean;
   getKind(): BuildingKind;
   setMessage(message: string): void;
@@ -155,8 +156,11 @@ export function createBuildPanel(
   message.setAttribute('role', 'status');
   message.setAttribute('aria-live', 'polite');
 
-  toggle.addEventListener('click', () => {
-    active = !active;
+  function setActive(next: boolean): void {
+    if (active === next) {
+      return;
+    }
+    active = next;
     toggle.textContent = active ? 'Done' : 'Build';
     toggle.setAttribute('aria-pressed', String(active));
     kinds.hidden = !active;
@@ -165,6 +169,10 @@ export function createBuildPanel(
     }
     setMessage('');
     options.onModeChange?.(active);
+  }
+
+  toggle.addEventListener('click', () => {
+    setActive(!active);
   });
 
   panel.append(toggle, kinds, renameEditor, message);
@@ -174,6 +182,7 @@ export function createBuildPanel(
     isActive(): boolean {
       return active;
     },
+    setActive,
     isRenameMode(): boolean {
       return renameMode;
     },

@@ -6,19 +6,31 @@ import {
 import { createWallet, type Wallet } from './coins';
 import { cellKey, DEFAULT_MAP, inBounds, isBlocked } from './grid';
 import type { Cell } from './grid';
+import {
+  createSkinState,
+  DEFAULT_SKIN_ID,
+  isKnownSkinId,
+  type SkinState,
+} from './skins';
 import { STATIONS, stationAtCell } from './stations';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const LEGACY_WALLET_VERSION = 1;
 const LEGACY_BUILDINGS_VERSION = 2;
+const LEGACY_NAMES_VERSION = 3;
 
 export interface SaveState {
   readonly wallet: Wallet;
   readonly buildings: readonly Building[];
+  readonly skins: SkinState;
 }
 
 export function createSaveState(): SaveState {
-  return { wallet: createWallet(), buildings: [] };
+  return {
+    wallet: createWallet(),
+    buildings: [],
+    skins: createSkinState(),
+  };
 }
 
 const KNOWN_STATION_IDS = new Set(STATIONS.map((station) => station.id));
@@ -144,6 +156,38 @@ function readBuildings(
   return buildings;
 }
 
+function readSkins(value: unknown): SkinState | null {
+  if (!isObject(value)) {
+    return null;
+  }
+  const { ownedSkinIds, equippedSkinId } = value;
+  if (!Array.isArray(ownedSkinIds) || typeof equippedSkinId !== 'string') {
+    return null;
+  }
+
+  const owned: string[] = [];
+  for (const id of ownedSkinIds) {
+    if (
+      typeof id !== 'string' ||
+      !isKnownSkinId(id) ||
+      owned.includes(id)
+    ) {
+      return null;
+    }
+    owned.push(id);
+  }
+
+  if (
+    !owned.includes(DEFAULT_SKIN_ID) ||
+    !isKnownSkinId(equippedSkinId) ||
+    !owned.includes(equippedSkinId)
+  ) {
+    return null;
+  }
+
+  return { ownedSkinIds: owned, equippedSkinId };
+}
+
 export function encodeSave(state: SaveState): string {
   return JSON.stringify({
     version: SAVE_VERSION,
@@ -155,6 +199,10 @@ export function encodeSave(state: SaveState): string {
       cell: { col: building.cell.col, row: building.cell.row },
       ...(building.name ? { name: building.name } : {}),
     })),
+    skins: {
+      ownedSkinIds: [...state.skins.ownedSkinIds],
+      equippedSkinId: state.skins.equippedSkinId,
+    },
   });
 }
 
@@ -172,7 +220,9 @@ export function decodeSave(raw: string): SaveState {
 
   if (parsed.version === LEGACY_WALLET_VERSION) {
     const wallet = readWallet(parsed);
-    return wallet === null ? createSaveState() : { wallet, buildings: [] };
+    return wallet === null
+      ? createSaveState()
+      : { wallet, buildings: [], skins: createSkinState() };
   }
 
   if (parsed.version === LEGACY_BUILDINGS_VERSION) {
@@ -181,7 +231,16 @@ export function decodeSave(raw: string): SaveState {
     if (wallet === null || buildings === null) {
       return createSaveState();
     }
-    return { wallet, buildings };
+    return { wallet, buildings, skins: createSkinState() };
+  }
+
+  if (parsed.version === LEGACY_NAMES_VERSION) {
+    const wallet = readWallet(parsed);
+    const buildings = readBuildings(parsed.buildings, true);
+    if (wallet === null || buildings === null) {
+      return createSaveState();
+    }
+    return { wallet, buildings, skins: createSkinState() };
   }
 
   if (parsed.version !== SAVE_VERSION) {
@@ -190,9 +249,10 @@ export function decodeSave(raw: string): SaveState {
 
   const wallet = readWallet(parsed);
   const buildings = readBuildings(parsed.buildings, true);
-  if (wallet === null || buildings === null) {
+  const skins = readSkins(parsed.skins);
+  if (wallet === null || buildings === null || skins === null) {
     return createSaveState();
   }
 
-  return { wallet, buildings };
+  return { wallet, buildings, skins };
 }

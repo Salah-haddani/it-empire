@@ -16,6 +16,7 @@ import {
 } from './buildings';
 import { isBlocked } from './grid';
 import { decodeSave, encodeSave } from './save';
+import { createSkinState } from './skins';
 import {
   CHARACTER_RADIUS,
   createMovement,
@@ -443,7 +444,11 @@ describe('removeBuilding', () => {
     }
 
     const decoded = decodeSave(
-      encodeSave({ wallet: result.wallet, buildings: result.buildings }),
+      encodeSave({
+        wallet: result.wallet,
+        buildings: result.buildings,
+        skins: createSkinState(),
+      }),
     );
     expect(decoded).toEqual({
       wallet: {
@@ -451,6 +456,7 @@ describe('removeBuilding', () => {
         rewardedStationIds: ['hardware'],
       },
       buildings: [wall],
+      skins: createSkinState(),
     });
   });
 });
