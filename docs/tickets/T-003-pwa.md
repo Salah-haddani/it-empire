@@ -1,5 +1,5 @@
 # T-003: Installable PWA with offline play
-Status: Todo
+Status: Done
 
 ## Goal
 The game can be installed on a phone or desktop and still opens and runs

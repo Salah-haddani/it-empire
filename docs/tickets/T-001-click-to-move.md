@@ -1,5 +1,5 @@
 # T-001: Map, character, click to move
-Status: Todo
+Status: Done
 
 ## Goal
 The player clicks or taps the ground and the character walks there.

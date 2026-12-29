@@ -1,6 +1,6 @@
 # T-011: Place IT boxes and walls
 
-Status: Todo
+Status: Done
 
 ## Goal
 The player can enter a simple build mode, spend earned coins on an IT box or a

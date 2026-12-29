@@ -22,8 +22,8 @@ New models or gameplay.
 - Do not break saves or existing features.
 
 ## Acceptance criteria
-- [ ] Overlay works with `?debug` and is hidden otherwise
-- [ ] No hex colors in `src/render/` outside theme.ts
-- [ ] Works with mouse and touch
-- [ ] `npm run build` and `npm test` pass
+- [x] Overlay works with `?debug` and is hidden otherwise
+- [x] No hex colors in `src/render/` outside theme.ts
+- [x] Works with mouse and touch
+- [x] `npm run build` and `npm test` pass
 - [ ] Developer checked it on a phone and saved a screenshot in docs/screenshots/

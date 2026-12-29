@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Skin } from '../game/skins';
+import { theme } from './theme';
 
 export interface CharacterView {
   group: THREE.Group;
@@ -11,11 +12,11 @@ export function createCharacter(): CharacterView {
   const group = new THREE.Group();
 
   const bodyMaterial = new THREE.MeshStandardMaterial({
-    color: 0x2f6fed,
+    color: theme.characterBody,
     roughness: 0.6,
   });
   const accentMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffd166,
+    color: theme.characterAccent,
     roughness: 0.5,
   });
 

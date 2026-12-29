@@ -1,6 +1,6 @@
 # T-005: Pathfinding around obstacles
 
-Status: Todo
+Status: Done
 
 ## Goal
 Clicking or tapping open ground behind an obstacle walks the character around

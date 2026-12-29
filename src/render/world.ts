@@ -5,6 +5,7 @@ import {
   OBSTACLE_CELLS,
   cellToWorld,
 } from '../game/grid';
+import { theme } from './theme';
 
 export const GROUND_SIZE = GRID_SIZE * CELL_SIZE;
 
@@ -19,19 +20,24 @@ export function createWorld(): World {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
-    new THREE.MeshStandardMaterial({ color: 0x86a873, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: theme.ground, roughness: 0.9 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.name = 'ground';
   group.add(ground);
 
-  const grid = new THREE.GridHelper(GROUND_SIZE, GROUND_SIZE, 0x2f4a2b, 0x4c6b45);
+  const grid = new THREE.GridHelper(
+    GROUND_SIZE,
+    GROUND_SIZE,
+    theme.gridMajor,
+    theme.gridMinor,
+  );
   grid.position.y = 0.01;
   group.add(grid);
 
   const obstacleGeometry = new THREE.BoxGeometry(CELL_SIZE, 1, CELL_SIZE);
   const obstacleMaterial = new THREE.MeshStandardMaterial({
-    color: 0x7a5c45,
+    color: theme.obstacle,
     roughness: 0.85,
   });
   const obstacles: THREE.Mesh[] = [];

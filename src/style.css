@@ -371,3 +371,17 @@ canvas {
   outline: 2px solid #1f2937;
   outline-offset: 2px;
 }
+
+.debug-overlay {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 30;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}

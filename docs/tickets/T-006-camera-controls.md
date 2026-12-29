@@ -1,6 +1,6 @@
 # T-006: Camera controls
 
-Status: Todo
+Status: Done
 
 ## Goal
 The player can rotate and zoom the camera around the character while still

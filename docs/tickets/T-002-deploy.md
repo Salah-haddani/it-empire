@@ -1,5 +1,5 @@
 # T-002: Put it online
-Status: Todo
+Status: Done
 
 ## Goal
 A public link that updates on every push to `main`.

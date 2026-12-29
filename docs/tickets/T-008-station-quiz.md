@@ -1,6 +1,6 @@
 # T-008: Station quiz
 
-Status: Todo
+Status: Done
 
 ## Goal
 Each station's info card includes one short multiple-choice question about

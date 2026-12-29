@@ -1,6 +1,6 @@
 # T-009: Coins for correct quiz answers
 
-Status: Todo
+Status: Done
 
 ## Goal
 Answering a station's quiz correctly earns the player coins. The player sees

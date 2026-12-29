@@ -1,21 +1,37 @@
 import * as THREE from 'three';
+import {
+  pixelRatioFor,
+  QUALITY_SETTINGS,
+  type QualityLevel,
+} from '../game/quality';
+import { theme } from './theme';
 
-export function createRenderer(container: HTMLElement): THREE.WebGLRenderer {
+export function createRenderer(
+  container: HTMLElement,
+  quality: QualityLevel,
+): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(pixelRatioFor(quality, window.devicePixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = QUALITY_SETTINGS[quality].shadows;
   container.appendChild(renderer.domElement);
   return renderer;
 }
 
 export function createScene(): THREE.Scene {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xbfd8f0);
+  scene.background = new THREE.Color(theme.sceneBackground);
 
-  const skyLight = new THREE.HemisphereLight(0xffffff, 0x556677, 1.5);
+  const skyLight = new THREE.HemisphereLight(
+    theme.skyLight,
+    theme.groundLight,
+    1.5,
+  );
   scene.add(skyLight);
 
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  const sun = new THREE.DirectionalLight(theme.sunLight, 2);
   sun.position.set(8, 15, 6);
   scene.add(sun);
 

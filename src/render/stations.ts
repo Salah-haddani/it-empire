@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cellToWorld } from '../game/grid';
 import { STATIONS } from '../game/stations';
+import { theme } from './theme';
 
 export interface StationsView {
   group: THREE.Group;
@@ -13,12 +14,12 @@ export function createStations(): StationsView {
   const ringGeometry = new THREE.RingGeometry(0.38, 0.48, 24);
   ringGeometry.rotateX(-Math.PI / 2);
   const ringMaterial = new THREE.MeshBasicMaterial({
-    color: 0x1aa6a6,
+    color: theme.stationRing,
     side: THREE.DoubleSide,
   });
   const beaconGeometry = new THREE.OctahedronGeometry(0.18);
   const beaconMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffd166,
+    color: theme.stationBeacon,
     roughness: 0.5,
   });
 

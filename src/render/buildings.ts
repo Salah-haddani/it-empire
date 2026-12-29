@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Building, BuildingKind } from '../game/buildings';
 import { CELL_SIZE, cellToWorld } from '../game/grid';
+import { theme } from './theme';
 
 export interface BuildingsView {
   group: THREE.Group;
@@ -23,7 +24,7 @@ function createAppearance(): Record<BuildingKind, KindAppearance> {
         CELL_SIZE * 0.72,
       ),
       material: new THREE.MeshStandardMaterial({
-        color: 0x4f6bed,
+        color: theme.buildingBox,
         roughness: 0.65,
       }),
       height: CELL_SIZE * 0.36,
@@ -35,7 +36,7 @@ function createAppearance(): Record<BuildingKind, KindAppearance> {
         CELL_SIZE * 0.3,
       ),
       material: new THREE.MeshStandardMaterial({
-        color: 0xd97706,
+        color: theme.buildingWall,
         roughness: 0.75,
       }),
       height: CELL_SIZE * 0.29,

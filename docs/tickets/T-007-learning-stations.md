@@ -1,5 +1,5 @@
 # T-007: Learning stations and info cards
-Status: Todo
+Status: Done
 
 ## Goal
 There are a few learning stations on the map; when the character reaches one,

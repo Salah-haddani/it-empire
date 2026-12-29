@@ -1,5 +1,5 @@
 # T-004: Grid map with obstacles
-Status: Todo
+Status: Done
 
 ## Goal
 The ground is backed by a real grid map with a few solid obstacles that the

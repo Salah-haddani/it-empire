@@ -1,6 +1,6 @@
 # T-010: Save progress locally
 
-Status: Todo
+Status: Done
 
 ## Goal
 The player's coin balance and already-rewarded stations survive a page reload

@@ -42,6 +42,8 @@ import { createCoinCounter } from './ui/coinCounter';
 import { createBuildPanel } from './ui/buildPanel';
 import { createShopPanel } from './ui/shopPanel';
 import { loadSave, saveSave } from './storage/localSave';
+import { loadQuality } from './storage/quality';
+import { createDebugOverlay } from './ui/debugOverlay';
 import { registerServiceWorker } from './pwa';
 
 const container = document.querySelector<HTMLDivElement>('#app');
@@ -50,7 +52,8 @@ if (!container) {
 }
 
 const scene = createScene();
-const renderer = createRenderer(container);
+const renderer = createRenderer(container, loadQuality());
+const debugOverlay = createDebugOverlay(container);
 const camera = createCamera(window.innerWidth / window.innerHeight);
 const world = createWorld();
 scene.add(world.group);
@@ -341,6 +344,10 @@ renderer.setAnimationLoop((time) => {
     state.position.z,
   );
   renderer.render(scene, camera);
+  if (debugOverlay !== null) {
+    const { calls, triangles } = renderer.info.render;
+    debugOverlay.update(deltaSeconds, { calls, triangles });
+  }
 });
 
 applyCamera(camera, cameraControls.getState(), state.position.x, state.position.z);
