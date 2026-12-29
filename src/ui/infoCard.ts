@@ -1,13 +1,20 @@
 import type { Station } from '../game/stations';
 import { isCorrect, questionForStation } from '../game/quiz';
 
+export interface InfoCardOptions {
+  onCorrectAnswer?: (station: Station) => number;
+}
+
 export interface InfoCard {
   open(station: Station): void;
   close(): void;
 }
 
 /** Plain DOM overlay showing a station's title, info text and quiz. */
-export function createInfoCard(container: HTMLElement): InfoCard {
+export function createInfoCard(
+  container: HTMLElement,
+  options: InfoCardOptions = {},
+): InfoCard {
   const overlay = document.createElement('div');
   overlay.className = 'info-card-overlay';
   overlay.hidden = true;
@@ -30,14 +37,14 @@ export function createInfoCard(container: HTMLElement): InfoCard {
   const prompt = document.createElement('p');
   prompt.className = 'quiz-prompt';
 
-  const options = document.createElement('div');
-  options.className = 'quiz-options';
+  const answerList = document.createElement('div');
+  answerList.className = 'quiz-options';
 
   const feedback = document.createElement('p');
   feedback.className = 'quiz-feedback';
   feedback.setAttribute('aria-live', 'polite');
 
-  quiz.append(prompt, options, feedback);
+  quiz.append(prompt, answerList, feedback);
 
   const closeButton = document.createElement('button');
   closeButton.type = 'button';
@@ -54,7 +61,7 @@ export function createInfoCard(container: HTMLElement): InfoCard {
     solved = false;
     feedback.textContent = '';
     feedback.className = 'quiz-feedback';
-    options.replaceChildren();
+    answerList.replaceChildren();
 
     const question = questionForStation(station.id);
     if (!question) {
@@ -81,7 +88,13 @@ export function createInfoCard(container: HTMLElement): InfoCard {
           for (const other of buttons) {
             other.disabled = true;
           }
-          feedback.textContent = 'Correct!';
+          const awarded = options.onCorrectAnswer?.(station) ?? 0;
+          feedback.textContent =
+            awarded > 0
+              ? `Correct! +${awarded} coins`
+              : options.onCorrectAnswer
+                ? 'Correct! Coins already earned for this station.'
+                : 'Correct!';
           feedback.className = 'quiz-feedback correct';
         } else {
           button.classList.add('wrong');
@@ -91,7 +104,7 @@ export function createInfoCard(container: HTMLElement): InfoCard {
         }
       });
       buttons.push(button);
-      options.append(button);
+      answerList.append(button);
     });
   }
 

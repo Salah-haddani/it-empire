@@ -20,6 +20,21 @@ canvas {
   touch-action: none;
 }
 
+.coin-counter {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 20;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #1f2937;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  cursor: default;
+  touch-action: manipulation;
+}
+
 .info-card-overlay {
   position: fixed;
   inset: 0;
