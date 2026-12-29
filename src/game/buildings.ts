@@ -26,6 +26,15 @@ export const BUILDING_COSTS: Readonly<Record<BuildingKind, number>> = {
   wall: WALL_COST,
 };
 
+export const BUILDING_REFUNDS: Readonly<Record<BuildingKind, number>> = {
+  box: Math.floor(IT_BOX_COST / 2),
+  wall: Math.floor(WALL_COST / 2),
+};
+
+export function refundForKind(kind: BuildingKind): number {
+  return BUILDING_REFUNDS[kind];
+}
+
 export type PlacementFailure =
   | 'out-of-bounds'
   | 'blocked'
@@ -48,6 +57,15 @@ export type PlacementResult =
 
 function sameCell(a: Cell, b: Cell): boolean {
   return a.col === b.col && a.row === b.row;
+}
+
+export function buildingAtCell(
+  buildings: readonly Building[],
+  cell: Cell,
+): Building | null {
+  return (
+    buildings.find((building) => sameCell(building.cell, cell)) ?? null
+  );
 }
 
 export function placementFailure(
@@ -146,4 +164,40 @@ export function mapWithBuildings(buildings: readonly Building[]): GridMap {
   }
 
   return createGridMap(blockedCells);
+}
+
+export type RemovalFailure = 'not-found';
+
+export type RemovalResult =
+  | {
+      readonly ok: true;
+      readonly buildings: Building[];
+      readonly wallet: Wallet;
+      readonly building: Building;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: RemovalFailure;
+    };
+
+export function removeBuilding(
+  buildings: readonly Building[],
+  wallet: Wallet,
+  id: string,
+): RemovalResult {
+  const building = buildings.find((item) => item.id === id);
+  if (!building) {
+    return { ok: false, reason: 'not-found' };
+  }
+
+  const refund = refundForKind(building.kind);
+  return {
+    ok: true,
+    buildings: buildings.filter((item) => item.id !== id),
+    wallet: {
+      coins: wallet.coins + refund,
+      rewardedStationIds: [...wallet.rewardedStationIds],
+    },
+    building,
+  };
 }

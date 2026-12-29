@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUILDING_COSTS,
+  BUILDING_REFUNDS,
+  buildingAtCell,
   IT_BOX_COST,
   mapWithBuildings,
   placeBuilding,
+  refundForKind,
+  removeBuilding,
   WALL_COST,
   type Building,
 } from './buildings';
 import { isBlocked } from './grid';
+import { decodeSave, encodeSave } from './save';
 import {
   CHARACTER_RADIUS,
   createMovement,
@@ -200,5 +205,131 @@ describe('buildings on the map', () => {
     expect(state.target).toBeNull();
     expect(state.position.x).toBeCloseTo(-CHARACTER_RADIUS, 2);
     expect(state.position.z).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('removeBuilding', () => {
+  const box: Building = {
+    id: 'building-1',
+    kind: 'box',
+    cell: { col: 2, row: 2 },
+  };
+  const wall: Building = {
+    id: 'building-2',
+    kind: 'wall',
+    cell: { col: 3, row: 2 },
+  };
+
+  it('refunds half the cost rounded down per kind', () => {
+    expect(BUILDING_REFUNDS.box).toBe(10);
+    expect(BUILDING_REFUNDS.wall).toBe(2);
+    expect(refundForKind('box')).toBe(10);
+    expect(refundForKind('wall')).toBe(2);
+  });
+
+  it('removes a box and adds its refund once without mutating inputs', () => {
+    const buildings = [box, wall];
+    const wallet = walletWith(15);
+
+    const result = removeBuilding(buildings, wallet, box.id);
+
+    expect(result).toEqual({
+      ok: true,
+      buildings: [wall],
+      wallet: { coins: 15 + BUILDING_REFUNDS.box, rewardedStationIds: ['hardware'] },
+      building: box,
+    });
+    expect(buildings).toEqual([box, wall]);
+    expect(wallet).toEqual(walletWith(15));
+  });
+
+  it('removes a wall and adds the wall refund', () => {
+    const result = removeBuilding([box, wall], walletWith(0), wall.id);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.buildings).toEqual([box]);
+    expect(result.wallet.coins).toBe(BUILDING_REFUNDS.wall);
+    expect(result.building).toBe(wall);
+  });
+
+  it('fails on an unknown id and refunds nothing', () => {
+    const buildings = [box];
+    const wallet = walletWith(15);
+
+    expect(removeBuilding(buildings, wallet, 'missing')).toEqual({
+      ok: false,
+      reason: 'not-found',
+    });
+    expect(buildings).toEqual([box]);
+    expect(wallet).toEqual(walletWith(15));
+  });
+
+  it('does not refund the same building twice', () => {
+    const wallet = walletWith(0);
+    const first = removeBuilding([box, wall], wallet, box.id);
+    expect(first.ok).toBe(true);
+    if (!first.ok) {
+      return;
+    }
+
+    const second = removeBuilding(first.buildings, first.wallet, box.id);
+    expect(second).toEqual({ ok: false, reason: 'not-found' });
+    expect(first.wallet.coins).toBe(BUILDING_REFUNDS.box);
+    expect(first.buildings).toEqual([wall]);
+  });
+
+  it('frees the cell for pathfinding and movement after removal', () => {
+    const placed: Building = {
+      id: 'building-1',
+      kind: 'wall',
+      cell: { col: 10, row: 10 },
+    };
+
+    expect(isBlocked(mapWithBuildings([placed]), placed.cell)).toBe(true);
+
+    const result = removeBuilding([placed], walletWith(0), placed.id);
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    const map = mapWithBuildings(result.buildings);
+    expect(isBlocked(map, placed.cell)).toBe(false);
+
+    const path = findPath(map, { col: 9, row: 10 }, { col: 11, row: 10 });
+    expect(path).toContainEqual(placed.cell);
+
+    let state = setTarget(createMovement(-2, 0.5), { x: 0.5, z: 0.5 });
+    for (let i = 0; i < 200 && state.target; i++) {
+      state = stepMovement(state, 0.05, WALK_SPEED, map);
+    }
+    expect(state.target).toBeNull();
+    expect(state.position.x).toBeCloseTo(0.5, 2);
+  });
+
+  it('finds buildings by cell', () => {
+    expect(buildingAtCell([box, wall], { col: 3, row: 2 })).toBe(wall);
+    expect(buildingAtCell([box, wall], { col: 4, row: 2 })).toBeNull();
+  });
+
+  it('saves the remaining buildings and updated wallet after removal', () => {
+    const result = removeBuilding([box, wall], walletWith(15), box.id);
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+
+    const decoded = decodeSave(
+      encodeSave({ wallet: result.wallet, buildings: result.buildings }),
+    );
+    expect(decoded).toEqual({
+      wallet: {
+        coins: 15 + BUILDING_REFUNDS.box,
+        rewardedStationIds: ['hardware'],
+      },
+      buildings: [wall],
+    });
   });
 });

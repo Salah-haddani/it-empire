@@ -26,8 +26,12 @@ import { createCameraState } from './game/camera';
 import { findStationAt, stationAtCell, STATIONS } from './game/stations';
 import { awardCoinsForStation } from './game/coins';
 import {
+  buildingAtCell,
   mapWithBuildings,
   placeBuilding,
+  removeBuilding,
+  refundForKind,
+  type BuildingKind,
   type PlacementFailure,
 } from './game/buildings';
 import { createInfoCard } from './ui/infoCard';
@@ -83,6 +87,11 @@ const buildPanel = createBuildPanel(container, {
   },
 });
 
+const BUILDING_NAMES: Record<BuildingKind, string> = {
+  box: 'IT box',
+  wall: 'Wall',
+};
+
 const PLACEMENT_MESSAGES: Record<PlacementFailure, string> = {
   'out-of-bounds': 'Cannot build outside the map.',
   blocked: 'That cell is blocked.',
@@ -116,6 +125,34 @@ onGroundPointer(
   (point, blockedCell) => {
     if (buildPanel.isActive()) {
       const cell = blockedCell ?? worldToCell(point);
+      const existing = buildingAtCell(buildings, cell);
+      if (existing !== null) {
+        const result = removeBuilding(buildings, wallet, existing.id);
+        if (!result.ok) {
+          buildPanel.setMessage('That building is already gone.');
+          return;
+        }
+
+        buildings = result.buildings;
+        wallet = result.wallet;
+        map = mapWithBuildings(buildings);
+        const mesh = buildingsView.remove(existing.id);
+        if (mesh !== null) {
+          const index = clickObstacles.indexOf(mesh);
+          if (index !== -1) {
+            clickObstacles.splice(index, 1);
+          }
+        }
+        coinCounter.setCoins(wallet.coins);
+        saveSave({ wallet, buildings });
+        state = clearTarget(state);
+        marker.visible = false;
+        buildPanel.setMessage(
+          `Removed ${BUILDING_NAMES[existing.kind]} (+${refundForKind(existing.kind)} coins).`,
+        );
+        return;
+      }
+
       const result = placeBuilding(
         buildings,
         wallet,

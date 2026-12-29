@@ -5,6 +5,7 @@ import { CELL_SIZE, cellToWorld } from '../game/grid';
 export interface BuildingsView {
   group: THREE.Group;
   add(building: Building): THREE.Mesh;
+  remove(id: string): THREE.Mesh | null;
 }
 
 interface KindAppearance {
@@ -46,6 +47,7 @@ function createAppearance(): Record<BuildingKind, KindAppearance> {
 export function createBuildingsView(): BuildingsView {
   const group = new THREE.Group();
   const appearances = createAppearance();
+  const meshes = new Map<string, THREE.Mesh>();
 
   return {
     group,
@@ -56,6 +58,16 @@ export function createBuildingsView(): BuildingsView {
       mesh.position.set(position.x, appearance.height, position.z);
       mesh.name = `building-${building.id}`;
       group.add(mesh);
+      meshes.set(building.id, mesh);
+      return mesh;
+    },
+    remove(id: string): THREE.Mesh | null {
+      const mesh = meshes.get(id);
+      if (!mesh) {
+        return null;
+      }
+      meshes.delete(id);
+      group.remove(mesh);
       return mesh;
     },
   };
