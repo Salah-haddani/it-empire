@@ -1,5 +1,5 @@
 # T-015: Visual foundation
-Status: Todo
+Status: Done
 Suggested model: DeepSeek Flash
 
 ## Goal

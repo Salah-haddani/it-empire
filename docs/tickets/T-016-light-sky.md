@@ -1,5 +1,5 @@
 # T-016: Lighting, sky and atmosphere
-Status: Todo
+Status: Done
 Suggested model: GLM-5.3
 
 ## Goal
