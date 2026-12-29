@@ -1,0 +1,19 @@
+# Asset credits
+
+All 3D assets are CC0 (public domain). Credit is not required, but given here
+with thanks to the creator.
+
+## KayKit Adventurers Character Pack 2.0
+
+- Creator: Kay Lousberg (https://kaylousberg.itch.io/)
+- Source: KayKit Adventurers Character Pack 2.0 pack
+- License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+- Files used: `public/models/adventurers/Knight.glb`
+
+## KayKit Forest Nature Pack 1.0
+
+- Creator: Kay Lousberg (https://kaylousberg.itch.io/)
+- Source: KayKit Forest Nature Pack 1.0 pack
+- License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+- Files used: `public/models/forest/` (`Tree_1_A_Color1`, `Rock_1_A_Color1`,
+  `Bush_1_A_Color1`, `Grass_1_A_Color1` and `forest_texture.png`)

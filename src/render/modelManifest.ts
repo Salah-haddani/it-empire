@@ -1,0 +1,65 @@
+export type FallbackShape = 'box' | 'capsule' | 'cone';
+export type FallbackColor = 'grass' | 'grassDark' | 'rock' | 'techGlow';
+
+export interface ModelEntry {
+  readonly url: string;
+  /** Extra files the model fetches, relative to the same base URL. */
+  readonly sidecars: readonly string[];
+  readonly rigged: boolean;
+  readonly fallback: {
+    readonly shape: FallbackShape;
+    readonly color: FallbackColor;
+  };
+}
+
+/** Bump when replacing files without changing their URLs. */
+export const MODEL_CACHE_VERSION = 1;
+
+export const MODEL_MANIFEST = {
+  'adventurer.knight': {
+    url: '/models/adventurers/Knight.glb',
+    sidecars: [],
+    rigged: true,
+    fallback: { shape: 'capsule', color: 'techGlow' },
+  },
+  'nature.tree.a': {
+    url: '/models/forest/Tree_1_A_Color1.gltf',
+    sidecars: [
+      '/models/forest/Tree_1_A_Color1.bin',
+      '/models/forest/forest_texture.png',
+    ],
+    rigged: false,
+    fallback: { shape: 'cone', color: 'grassDark' },
+  },
+  'nature.rock.a': {
+    url: '/models/forest/Rock_1_A_Color1.gltf',
+    sidecars: [
+      '/models/forest/Rock_1_A_Color1.bin',
+      '/models/forest/forest_texture.png',
+    ],
+    rigged: false,
+    fallback: { shape: 'box', color: 'rock' },
+  },
+  'nature.bush.a': {
+    url: '/models/forest/Bush_1_A_Color1.gltf',
+    sidecars: [
+      '/models/forest/Bush_1_A_Color1.bin',
+      '/models/forest/forest_texture.png',
+    ],
+    rigged: false,
+    fallback: { shape: 'box', color: 'grass' },
+  },
+  'nature.grass.a': {
+    url: '/models/forest/Grass_1_A_Color1.gltf',
+    sidecars: [
+      '/models/forest/Grass_1_A_Color1.bin',
+      '/models/forest/forest_texture.png',
+    ],
+    rigged: false,
+    fallback: { shape: 'cone', color: 'grass' },
+  },
+} as const satisfies Record<string, ModelEntry>;
+
+export type ModelId = keyof typeof MODEL_MANIFEST;
+
+export const MODEL_IDS = Object.keys(MODEL_MANIFEST) as ModelId[];

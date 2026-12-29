@@ -1,10 +1,25 @@
 import { defineConfig, type Plugin } from 'vitest/config';
+import {
+  MODEL_CACHE_VERSION,
+  MODEL_IDS,
+  MODEL_MANIFEST,
+} from './src/render/modelManifest.ts';
+
+const MODEL_FILES = [
+  ...new Set(
+    MODEL_IDS.flatMap((id) => [
+      MODEL_MANIFEST[id].url,
+      ...MODEL_MANIFEST[id].sidecars,
+    ]),
+  ),
+].sort();
 
 const PUBLIC_FILES = [
   '/index.html',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  ...MODEL_FILES,
 ];
 
 function shortHash(value: string): string {
@@ -26,7 +41,7 @@ function serviceWorker(): Plugin {
         files.add(`/${fileName}`);
       }
       const precache = [...files].sort();
-      const hash = shortHash(JSON.stringify(precache));
+      const hash = shortHash(JSON.stringify([MODEL_CACHE_VERSION, precache]));
 
       this.emitFile({
         type: 'asset',

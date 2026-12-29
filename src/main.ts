@@ -47,318 +47,366 @@ import { loadSave, saveSave } from './storage/localSave';
 import { loadQuality } from './storage/quality';
 import { createDebugOverlay } from './ui/debugOverlay';
 import { registerServiceWorker } from './pwa';
+import { createAssetLoader } from './render/assets';
+import { createLoadingScreen } from './ui/loadingScreen';
 
-const container = document.querySelector<HTMLDivElement>('#app');
-if (!container) {
+const root = document.querySelector<HTMLDivElement>('#app');
+if (!root) {
   throw new Error('Missing #app container');
 }
+const container: HTMLDivElement = root;
 
-const scene = createScene();
-scene.add(createSkyDome());
-const renderer = createRenderer(container, loadQuality());
-const debugOverlay = createDebugOverlay(container);
-const camera = createCamera(window.innerWidth / window.innerHeight);
-const world = createWorld();
-scene.add(world.group);
+function startGame(): void {
+  const scene = createScene();
+  scene.add(createSkyDome());
+  const renderer = createRenderer(container, loadQuality());
+  const debugOverlay = createDebugOverlay(container);
+  const camera = createCamera(window.innerWidth / window.innerHeight);
+  const world = createWorld();
+  scene.add(world.group);
 
-const clouds = createClouds({
-  motion: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-});
-scene.add(clouds.mesh);
+  const clouds = createClouds({
+    motion: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  });
+  scene.add(clouds.mesh);
 
-const character = createCharacter();
-scene.add(character.group);
+  const character = createCharacter();
+  scene.add(character.group);
 
-const marker = createTargetMarker();
-scene.add(marker);
+  const marker = createTargetMarker();
+  scene.add(marker);
 
-const stations = createStations();
-scene.add(stations.group);
+  const stations = createStations();
+  scene.add(stations.group);
 
-const saved = loadSave();
-let wallet = saved.wallet;
-let buildings = saved.buildings;
-let skins = saved.skins;
-character.applySkin(skinById(skins.equippedSkinId));
-let map = mapWithBuildings(buildings);
+  const saved = loadSave();
+  let wallet = saved.wallet;
+  let buildings = saved.buildings;
+  let skins = saved.skins;
+  character.applySkin(skinById(skins.equippedSkinId));
+  let map = mapWithBuildings(buildings);
 
-const buildingsView = createBuildingsView();
-scene.add(buildingsView.group);
-const clickObstacles = [...world.obstacles];
-for (const building of buildings) {
-  clickObstacles.push(buildingsView.add(building));
-}
+  const buildingsView = createBuildingsView();
+  scene.add(buildingsView.group);
+  const clickObstacles = [...world.obstacles];
+  for (const building of buildings) {
+    clickObstacles.push(buildingsView.add(building));
+  }
 
-const coinCounter = createCoinCounter(container);
-coinCounter.setCoins(wallet.coins);
+  const coinCounter = createCoinCounter(container);
+  coinCounter.setCoins(wallet.coins);
 
-let state = createMovement(0, 0);
-let visitStationId: string | null = null;
-let renameTargetId: string | null = null;
+  let state = createMovement(0, 0);
+  let visitStationId: string | null = null;
+  let renameTargetId: string | null = null;
 
-const buildPanel = createBuildPanel(container, {
-  onModeChange(active) {
-    renameTargetId = null;
-    if (active) {
-      state = clearTarget(state);
-      marker.visible = false;
-    }
-  },
-  onRenameModeChange(active) {
-    renameTargetId = null;
-    if (active) {
-      state = clearTarget(state);
-      marker.visible = false;
-    }
-  },
-  onCancelRename() {
-    renameTargetId = null;
-  },
-  onSaveName(rawName) {
-    if (renameTargetId === null) {
-      return;
-    }
-    const result = renameBuilding(buildings, renameTargetId, rawName);
-    if (!result.ok) {
-      if (result.reason === 'invalid-name') {
-        buildPanel.setMessage(
-          `Name is too long (max ${MAX_BUILDING_NAME_LENGTH} characters).`,
-        );
-      } else {
-        renameTargetId = null;
-        buildPanel.clearSelection();
-        buildPanel.setMessage('That building is already gone.');
+  const buildPanel = createBuildPanel(container, {
+    onModeChange(active) {
+      renameTargetId = null;
+      if (active) {
+        state = clearTarget(state);
+        marker.visible = false;
       }
-      return;
-    }
-
-    buildings = result.buildings;
-    saveSave({ wallet, buildings, skins });
-    renameTargetId = null;
-    buildPanel.clearSelection();
-    buildPanel.setMessage(
-      result.building.name
-        ? `Named "${result.building.name}".`
-        : `Name cleared (${buildingLabel(result.building)}).`,
-    );
-  },
-});
-
-const PLACEMENT_MESSAGES: Record<PlacementFailure, string> = {
-  'out-of-bounds': 'Cannot build outside the map.',
-  blocked: 'That cell is blocked.',
-  station: 'Cannot build on a station.',
-  character: 'Cannot build on your character.',
-  occupied: 'That cell already has a building.',
-  'not-enough-coins': 'Not enough coins.',
-};
-
-const infoCard = createInfoCard(container, {
-  onCorrectAnswer(station) {
-    const result = awardCoinsForStation(wallet, station.id);
-    wallet = result.wallet;
-    if (result.awarded > 0) {
-      saveSave({ wallet, buildings, skins });
-    }
-    coinCounter.setCoins(wallet.coins);
-    return result.awarded;
-  },
-});
-
-const BUY_MESSAGES = {
-  'unknown-skin': 'That skin is not available.',
-  'already-owned': 'You already own that skin.',
-  'not-enough-coins': 'Not enough coins.',
-} as const;
-
-const shopPanel = createShopPanel(container, {
-  onOpenChange(open) {
-    if (open) {
-      buildPanel.setActive(false);
-      state = clearTarget(state);
-      marker.visible = false;
-    }
-  },
-  onBuy(skinId) {
-    const result = buySkin(skins, wallet, skinId);
-    if (!result.ok) {
-      shopPanel.setMessage(BUY_MESSAGES[result.reason]);
-      return;
-    }
-    skins = result.skins;
-    wallet = result.wallet;
-    coinCounter.setCoins(wallet.coins);
-    character.applySkin(result.skin);
-    shopPanel.refresh(skins);
-    saveSave({ wallet, buildings, skins });
-    shopPanel.setMessage(`Bought ${result.skin.label}.`);
-  },
-  onEquip(skinId) {
-    const result = equipSkin(skins, skinId);
-    if (!result.ok) {
-      shopPanel.setMessage(
-        result.reason === 'not-owned'
-          ? 'You do not own that skin.'
-          : 'That skin is not available.',
-      );
-      return;
-    }
-    skins = result.skins;
-    character.applySkin(result.skin);
-    shopPanel.refresh(skins);
-    saveSave({ wallet, buildings, skins });
-    shopPanel.setMessage(`Equipped ${result.skin.label}.`);
-  },
-});
-shopPanel.refresh(skins);
-
-const cameraControls = createCameraControls(
-  renderer.domElement,
-  createCameraState(),
-);
-
-onGroundPointer(
-  renderer.domElement,
-  camera,
-  world.ground,
-  (point, blockedCell) => {
-    if (shopPanel.isOpen()) {
-      return;
-    }
-    if (buildPanel.isActive()) {
-      const cell = blockedCell ?? worldToCell(point);
-      const existing = buildingAtCell(buildings, cell);
-      if (buildPanel.isRenameMode()) {
-        if (existing === null) {
-          return;
+    },
+    onRenameModeChange(active) {
+      renameTargetId = null;
+      if (active) {
+        state = clearTarget(state);
+        marker.visible = false;
+      }
+    },
+    onCancelRename() {
+      renameTargetId = null;
+    },
+    onSaveName(rawName) {
+      if (renameTargetId === null) {
+        return;
+      }
+      const result = renameBuilding(buildings, renameTargetId, rawName);
+      if (!result.ok) {
+        if (result.reason === 'invalid-name') {
+          buildPanel.setMessage(
+            `Name is too long (max ${MAX_BUILDING_NAME_LENGTH} characters).`,
+          );
+        } else {
+          renameTargetId = null;
+          buildPanel.clearSelection();
+          buildPanel.setMessage('That building is already gone.');
         }
-        renameTargetId = existing.id;
-        buildPanel.selectBuilding(
-          buildingLabel(existing),
-          existing.name ?? '',
+        return;
+      }
+
+      buildings = result.buildings;
+      saveSave({ wallet, buildings, skins });
+      renameTargetId = null;
+      buildPanel.clearSelection();
+      buildPanel.setMessage(
+        result.building.name
+          ? `Named "${result.building.name}".`
+          : `Name cleared (${buildingLabel(result.building)}).`,
+      );
+    },
+  });
+
+  const PLACEMENT_MESSAGES: Record<PlacementFailure, string> = {
+    'out-of-bounds': 'Cannot build outside the map.',
+    blocked: 'That cell is blocked.',
+    station: 'Cannot build on a station.',
+    character: 'Cannot build on your character.',
+    occupied: 'That cell already has a building.',
+    'not-enough-coins': 'Not enough coins.',
+  };
+
+  const infoCard = createInfoCard(container, {
+    onCorrectAnswer(station) {
+      const result = awardCoinsForStation(wallet, station.id);
+      wallet = result.wallet;
+      if (result.awarded > 0) {
+        saveSave({ wallet, buildings, skins });
+      }
+      coinCounter.setCoins(wallet.coins);
+      return result.awarded;
+    },
+  });
+
+  const BUY_MESSAGES = {
+    'unknown-skin': 'That skin is not available.',
+    'already-owned': 'You already own that skin.',
+    'not-enough-coins': 'Not enough coins.',
+  } as const;
+
+  const shopPanel = createShopPanel(container, {
+    onOpenChange(open) {
+      if (open) {
+        buildPanel.setActive(false);
+        state = clearTarget(state);
+        marker.visible = false;
+      }
+    },
+    onBuy(skinId) {
+      const result = buySkin(skins, wallet, skinId);
+      if (!result.ok) {
+        shopPanel.setMessage(BUY_MESSAGES[result.reason]);
+        return;
+      }
+      skins = result.skins;
+      wallet = result.wallet;
+      coinCounter.setCoins(wallet.coins);
+      character.applySkin(result.skin);
+      shopPanel.refresh(skins);
+      saveSave({ wallet, buildings, skins });
+      shopPanel.setMessage(`Bought ${result.skin.label}.`);
+    },
+    onEquip(skinId) {
+      const result = equipSkin(skins, skinId);
+      if (!result.ok) {
+        shopPanel.setMessage(
+          result.reason === 'not-owned'
+            ? 'You do not own that skin.'
+            : 'That skin is not available.',
         );
         return;
       }
-      if (existing !== null) {
-        const result = removeBuilding(buildings, wallet, existing.id);
+      skins = result.skins;
+      character.applySkin(result.skin);
+      shopPanel.refresh(skins);
+      saveSave({ wallet, buildings, skins });
+      shopPanel.setMessage(`Equipped ${result.skin.label}.`);
+    },
+  });
+  shopPanel.refresh(skins);
+
+  const cameraControls = createCameraControls(
+    renderer.domElement,
+    createCameraState(),
+  );
+
+  onGroundPointer(
+    renderer.domElement,
+    camera,
+    world.ground,
+    (point, blockedCell) => {
+      if (shopPanel.isOpen()) {
+        return;
+      }
+      if (buildPanel.isActive()) {
+        const cell = blockedCell ?? worldToCell(point);
+        const existing = buildingAtCell(buildings, cell);
+        if (buildPanel.isRenameMode()) {
+          if (existing === null) {
+            return;
+          }
+          renameTargetId = existing.id;
+          buildPanel.selectBuilding(
+            buildingLabel(existing),
+            existing.name ?? '',
+          );
+          return;
+        }
+        if (existing !== null) {
+          const result = removeBuilding(buildings, wallet, existing.id);
+          if (!result.ok) {
+            buildPanel.setMessage('That building is already gone.');
+            return;
+          }
+
+          buildings = result.buildings;
+          wallet = result.wallet;
+          map = mapWithBuildings(buildings);
+          const mesh = buildingsView.remove(existing.id);
+          if (mesh !== null) {
+            const index = clickObstacles.indexOf(mesh);
+            if (index !== -1) {
+              clickObstacles.splice(index, 1);
+            }
+          }
+          coinCounter.setCoins(wallet.coins);
+          saveSave({ wallet, buildings, skins });
+          state = clearTarget(state);
+          marker.visible = false;
+          buildPanel.setMessage(
+            `Removed ${buildingLabel(existing)} (+${refundForKind(existing.kind)} coins).`,
+          );
+          return;
+        }
+
+        const result = placeBuilding(
+          buildings,
+          wallet,
+          buildPanel.getKind(),
+          cell,
+          worldToCell(state.position),
+        );
         if (!result.ok) {
-          buildPanel.setMessage('That building is already gone.');
+          buildPanel.setMessage(PLACEMENT_MESSAGES[result.reason]);
           return;
         }
 
         buildings = result.buildings;
         wallet = result.wallet;
         map = mapWithBuildings(buildings);
-        const mesh = buildingsView.remove(existing.id);
-        if (mesh !== null) {
-          const index = clickObstacles.indexOf(mesh);
-          if (index !== -1) {
-            clickObstacles.splice(index, 1);
-          }
-        }
+        clickObstacles.push(buildingsView.add(result.building));
         coinCounter.setCoins(wallet.coins);
         saveSave({ wallet, buildings, skins });
         state = clearTarget(state);
         marker.visible = false;
-        buildPanel.setMessage(
-          `Removed ${buildingLabel(existing)} (+${refundForKind(existing.kind)} coins).`,
-        );
+        buildPanel.setMessage('');
         return;
       }
 
-      const result = placeBuilding(
-        buildings,
-        wallet,
-        buildPanel.getKind(),
-        cell,
-        worldToCell(state.position),
-      );
-      if (!result.ok) {
-        buildPanel.setMessage(PLACEMENT_MESSAGES[result.reason]);
+      if (blockedCell !== null) {
         return;
       }
-
-      buildings = result.buildings;
-      wallet = result.wallet;
-      map = mapWithBuildings(buildings);
-      clickObstacles.push(buildingsView.add(result.building));
-      coinCounter.setCoins(wallet.coins);
-      saveSave({ wallet, buildings, skins });
-      state = clearTarget(state);
-      marker.visible = false;
-      buildPanel.setMessage('');
-      return;
-    }
-
-    if (blockedCell !== null) {
-      return;
-    }
-    const cell = worldToCell(point);
-    if (!inBounds(cell) || isBlocked(map, cell)) {
-      return;
-    }
-    const station = stationAtCell(cell);
-    const target = station ? cellToWorld(station.cell) : point;
-    const path = findPath(map, worldToCell(state.position), cell);
-    if (!path) {
-      state = clearTarget(state);
-      marker.visible = false;
-      return;
-    }
-    const waypoints =
-      path.length > 1 ? path.map((pathCell) => cellToWorld(pathCell)) : [];
-    state = setPath(state, target, waypoints);
-    marker.position.x = target.x;
-    marker.position.z = target.z;
-    marker.visible = true;
-  },
-  clickObstacles,
-);
-
-window.addEventListener('resize', () => resizeRenderer(renderer, camera));
-
-let lastTime = performance.now();
-
-renderer.setAnimationLoop((time) => {
-  const deltaSeconds = (time - lastTime) / 1000;
-  lastTime = time;
-
-  state = stepMovement(state, deltaSeconds, WALK_SPEED, map);
-  cameraControls.update(deltaSeconds);
-  clouds.update(deltaSeconds);
-
-  character.group.position.set(state.position.x, 0, state.position.z);
-  character.group.rotation.y = Math.atan2(state.facing.x, state.facing.z);
-  marker.visible = state.target !== null;
-
-  const reachedStation =
-    state.target === null &&
-    !buildPanel.isActive() &&
-    !shopPanel.isOpen()
-      ? findStationAt(state.position, STATIONS)
-      : null;
-  if (reachedStation) {
-    if (visitStationId !== reachedStation.id) {
-      visitStationId = reachedStation.id;
-      infoCard.open(reachedStation);
-    }
-  } else {
-    visitStationId = null;
-  }
-
-  applyCamera(
-    camera,
-    cameraControls.getState(),
-    state.position.x,
-    state.position.z,
+      const cell = worldToCell(point);
+      if (!inBounds(cell) || isBlocked(map, cell)) {
+        return;
+      }
+      const station = stationAtCell(cell);
+      const target = station ? cellToWorld(station.cell) : point;
+      const path = findPath(map, worldToCell(state.position), cell);
+      if (!path) {
+        state = clearTarget(state);
+        marker.visible = false;
+        return;
+      }
+      const waypoints =
+        path.length > 1 ? path.map((pathCell) => cellToWorld(pathCell)) : [];
+      state = setPath(state, target, waypoints);
+      marker.position.x = target.x;
+      marker.position.z = target.z;
+      marker.visible = true;
+    },
+    clickObstacles,
   );
-  renderer.render(scene, camera);
-  if (debugOverlay !== null) {
-    const { calls, triangles } = renderer.info.render;
-    debugOverlay.update(deltaSeconds, { calls, triangles });
+
+  window.addEventListener('resize', () => resizeRenderer(renderer, camera));
+
+  let lastTime = performance.now();
+
+  renderer.setAnimationLoop((time) => {
+    const deltaSeconds = (time - lastTime) / 1000;
+    lastTime = time;
+
+    state = stepMovement(state, deltaSeconds, WALK_SPEED, map);
+    cameraControls.update(deltaSeconds);
+    clouds.update(deltaSeconds);
+
+    character.group.position.set(state.position.x, 0, state.position.z);
+    character.group.rotation.y = Math.atan2(state.facing.x, state.facing.z);
+    marker.visible = state.target !== null;
+
+    const reachedStation =
+      state.target === null &&
+      !buildPanel.isActive() &&
+      !shopPanel.isOpen()
+        ? findStationAt(state.position, STATIONS)
+        : null;
+    if (reachedStation) {
+      if (visitStationId !== reachedStation.id) {
+        visitStationId = reachedStation.id;
+        infoCard.open(reachedStation);
+      }
+    } else {
+      visitStationId = null;
+    }
+
+    applyCamera(
+      camera,
+      cameraControls.getState(),
+      state.position.x,
+      state.position.z,
+    );
+    renderer.render(scene, camera);
+    if (debugOverlay !== null) {
+      const { calls, triangles } = renderer.info.render;
+      debugOverlay.update(deltaSeconds, { calls, triangles });
+    }
+  });
+
+  applyCamera(camera, cameraControls.getState(), state.position.x, state.position.z);
+}
+
+async function boot(): Promise<void> {
+  registerServiceWorker();
+
+  const assets = createAssetLoader();
+  let launched = false;
+
+  function launch(): void {
+    if (launched) {
+      return;
+    }
+    launched = true;
+    loadingScreen.hide();
+    startGame();
   }
-});
 
-applyCamera(camera, cameraControls.getState(), state.position.x, state.position.z);
+  const loadingScreen = createLoadingScreen(container, {
+    onRetry() {
+      loadingScreen.startRetry();
+      void assets
+        .retryFailed((progress) => loadingScreen.setProgress(progress))
+        .then((result) => {
+          if (result.failedIds.length === 0) {
+            launch();
+          } else {
+            loadingScreen.showFailure(result.failedIds.length);
+          }
+        });
+    },
+    onContinue() {
+      launch();
+    },
+  });
 
-registerServiceWorker();
+  const result = await assets.loadAll((progress) =>
+    loadingScreen.setProgress(progress),
+  );
+  if (result.failedIds.length === 0) {
+    launch();
+  } else {
+    loadingScreen.showFailure(result.failedIds.length);
+  }
+}
+
+void boot();
