@@ -11,24 +11,25 @@ export interface Station {
 /** How close the character must stop to a station center to reach it. */
 export const ARRIVAL_RADIUS = 0.45;
 
+/** One station per zone, each at the end of its path from the plaza. */
 export const STATIONS: readonly Station[] = [
   {
     id: 'hardware',
     title: 'Hardware',
     text: 'Hardware is the physical part of a computer: the CPU, memory, screen, and keyboard. Software tells the hardware what to do.',
-    cell: { col: 3, row: 3 },
+    cell: { col: 4, row: 15 },
   },
   {
     id: 'software',
     title: 'Software',
     text: 'Software is a set of instructions that runs on hardware. Apps, games, and operating systems are all software.',
-    cell: { col: 10, row: 3 },
+    cell: { col: 27, row: 15 },
   },
   {
     id: 'networks',
     title: 'Networks',
     text: 'A network connects computers so they can share data. The internet is a giant network of networks that talk using shared rules called protocols.',
-    cell: { col: 16, row: 10 },
+    cell: { col: 15, row: 27 },
   },
 ];
 

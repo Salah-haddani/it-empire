@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createGridMap, DEFAULT_MAP, isBlocked } from './grid';
+import { createGridMap, isBlocked } from './grid';
 import type { Cell } from './grid';
+import { cellTypeAt, ISLAND_MAP, SPAWN_CELL } from './mapData';
 import { findPath } from './pathfinding';
+import { STATIONS } from './stations';
 
 function expectAdjacentPath(path: Cell[], start: Cell, goal: Cell): void {
   expect(path[0]).toEqual(start);
@@ -32,45 +34,57 @@ describe('findPath', () => {
     expect(findPath(map, cell, cell)).toEqual([cell]);
   });
 
-  it('routes around the wall segment', () => {
-    const start = { col: 7, row: 4 };
-    const goal = { col: 7, row: 6 };
-    const path = findPath(DEFAULT_MAP, start, goal);
+  it('routes around a wall of blocked cells', () => {
+    const map = createGridMap([
+      { col: 1, row: 0 },
+      { col: 1, row: 1 },
+      { col: 1, row: 2 },
+    ]);
+    const start = { col: 0, row: 1 };
+    const goal = { col: 2, row: 1 };
+    const path = findPath(map, start, goal);
     expect(path).not.toBeNull();
     expectAdjacentPath(path!, start, goal);
     for (const cell of path!) {
-      expect(isBlocked(DEFAULT_MAP, cell)).toBe(false);
+      expect(isBlocked(map, cell)).toBe(false);
     }
     expect(path!.length).toBeGreaterThan(3);
   });
 
-  it('routes around the 2x2 block', () => {
-    const start = { col: 12, row: 13 };
-    const goal = { col: 15, row: 13 };
-    const path = findPath(DEFAULT_MAP, start, goal);
-    expect(path).not.toBeNull();
-    expectAdjacentPath(path!, start, goal);
-    for (const cell of path!) {
-      expect(isBlocked(DEFAULT_MAP, cell)).toBe(false);
+  it('crosses bridges from the plaza to every station', () => {
+    for (const station of STATIONS) {
+      const path = findPath(ISLAND_MAP, SPAWN_CELL, station.cell);
+      expect(path).not.toBeNull();
+      expectAdjacentPath(path!, SPAWN_CELL, station.cell);
+      expect(path!.some((cell) => cellTypeAt(cell) === 'bridge')).toBe(true);
     }
-    expect(path!.length).toBeGreaterThan(4);
+  });
+
+  it('never crosses water, rock or void', () => {
+    const goal = { col: 4, row: 9 };
+    const path = findPath(ISLAND_MAP, SPAWN_CELL, goal);
+    expect(path).not.toBeNull();
+    for (const cell of path!) {
+      expect(isBlocked(ISLAND_MAP, cell)).toBe(false);
+    }
   });
 
   it('rejects blocked start or goal cells', () => {
-    expect(
-      findPath(DEFAULT_MAP, { col: 5, row: 5 }, { col: 0, row: 0 }),
-    ).toBeNull();
-    expect(
-      findPath(DEFAULT_MAP, { col: 0, row: 0 }, { col: 5, row: 5 }),
-    ).toBeNull();
+    const water = { col: 10, row: 10 };
+    const rock = { col: 4, row: 10 };
+    expect(cellTypeAt(water)).toBe('water');
+    expect(cellTypeAt(rock)).toBe('rock');
+    expect(findPath(ISLAND_MAP, water, SPAWN_CELL)).toBeNull();
+    expect(findPath(ISLAND_MAP, SPAWN_CELL, water)).toBeNull();
+    expect(findPath(ISLAND_MAP, SPAWN_CELL, rock)).toBeNull();
   });
 
   it('rejects out-of-bounds cells', () => {
     expect(
-      findPath(DEFAULT_MAP, { col: -1, row: 0 }, { col: 0, row: 0 }),
+      findPath(ISLAND_MAP, { col: -1, row: 0 }, { col: 0, row: 0 }),
     ).toBeNull();
     expect(
-      findPath(DEFAULT_MAP, { col: 0, row: 0 }, { col: 20, row: 0 }),
+      findPath(ISLAND_MAP, { col: 0, row: 0 }, { col: 32, row: 0 }),
     ).toBeNull();
   });
 

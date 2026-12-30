@@ -1,4 +1,5 @@
-export const GRID_SIZE = 20;
+/** Must match the row count and row length of the island in mapData.ts. */
+export const GRID_SIZE = 32;
 export const CELL_SIZE = 1;
 /** Map size in world units. */
 export const WORLD_SIZE = GRID_SIZE * CELL_SIZE;
@@ -34,22 +35,6 @@ export function createGridMap(
     blocked: new Set(cells.map(cellKey)),
   };
 }
-
-export const OBSTACLE_CELLS: readonly Cell[] = [
-  // Wall segment.
-  { col: 5, row: 5 },
-  { col: 6, row: 5 },
-  { col: 7, row: 5 },
-  { col: 8, row: 5 },
-  { col: 9, row: 5 },
-  // 2x2 block.
-  { col: 13, row: 13 },
-  { col: 14, row: 13 },
-  { col: 13, row: 14 },
-  { col: 14, row: 14 },
-];
-
-export const DEFAULT_MAP = createGridMap(OBSTACLE_CELLS);
 
 export function inBounds(cell: Cell, size = GRID_SIZE): boolean {
   return (

@@ -6,13 +6,9 @@ import {
   stepMovement,
   WALK_SPEED,
 } from './game/movement';
-import {
-  cellToWorld,
-  inBounds,
-  isBlocked,
-  worldToCell,
-} from './game/grid';
+import { cellToWorld, isBlocked, worldToCell } from './game/grid';
 import { findPath } from './game/pathfinding';
+import { SPAWN_CELL } from './game/mapData';
 import { createRenderer, createScene, resizeRenderer } from './render/scene';
 import { createSkyDome } from './render/skyDome';
 import { createClouds } from './render/clouds';
@@ -22,7 +18,10 @@ import { applyCamera, createCamera } from './render/camera';
 import { createTargetMarker } from './render/targetMarker';
 import { createStations } from './render/stations';
 import { createBuildingsView } from './render/buildings';
-import { onGroundPointer } from './input/groundPointer';
+import {
+  onGroundPointer,
+  type PickTarget,
+} from './input/groundPointer';
 import { createCameraControls } from './input/cameraControls';
 import { createCameraState } from './game/camera';
 import { findStationAt, stationAtCell, STATIONS } from './game/stations';
@@ -88,15 +87,16 @@ function startGame(): void {
 
   const buildingsView = createBuildingsView();
   scene.add(buildingsView.group);
-  const clickObstacles = [...world.obstacles];
+  const pickTargets: PickTarget[] = [...world.pickTargets];
   for (const building of buildings) {
-    clickObstacles.push(buildingsView.add(building));
+    pickTargets.push({ object: buildingsView.add(building) });
   }
 
   const coinCounter = createCoinCounter(container);
   coinCounter.setCoins(wallet.coins);
 
-  let state = createMovement(0, 0);
+  const spawn = cellToWorld(SPAWN_CELL);
+  let state = createMovement(spawn.x, spawn.z);
   let visitStationId: string | null = null;
   let renameTargetId: string | null = null;
 
@@ -150,7 +150,7 @@ function startGame(): void {
 
   const PLACEMENT_MESSAGES: Record<PlacementFailure, string> = {
     'out-of-bounds': 'Cannot build outside the map.',
-    blocked: 'That cell is blocked.',
+    blocked: 'Cannot build on paths, bridges, water or rocks.',
     station: 'Cannot build on a station.',
     character: 'Cannot build on your character.',
     occupied: 'That cell already has a building.',
@@ -221,103 +221,95 @@ function startGame(): void {
     createCameraState(),
   );
 
-  onGroundPointer(
-    renderer.domElement,
-    camera,
-    world.ground,
-    (point, blockedCell) => {
-      if (shopPanel.isOpen()) {
+  onGroundPointer(renderer.domElement, camera, pickTargets, (point, cell) => {
+    if (shopPanel.isOpen()) {
+      return;
+    }
+    if (buildPanel.isActive()) {
+      const existing = buildingAtCell(buildings, cell);
+      if (buildPanel.isRenameMode()) {
+        if (existing === null) {
+          return;
+        }
+        renameTargetId = existing.id;
+        buildPanel.selectBuilding(
+          buildingLabel(existing),
+          existing.name ?? '',
+        );
         return;
       }
-      if (buildPanel.isActive()) {
-        const cell = blockedCell ?? worldToCell(point);
-        const existing = buildingAtCell(buildings, cell);
-        if (buildPanel.isRenameMode()) {
-          if (existing === null) {
-            return;
-          }
-          renameTargetId = existing.id;
-          buildPanel.selectBuilding(
-            buildingLabel(existing),
-            existing.name ?? '',
-          );
-          return;
-        }
-        if (existing !== null) {
-          const result = removeBuilding(buildings, wallet, existing.id);
-          if (!result.ok) {
-            buildPanel.setMessage('That building is already gone.');
-            return;
-          }
-
-          buildings = result.buildings;
-          wallet = result.wallet;
-          map = mapWithBuildings(buildings);
-          const mesh = buildingsView.remove(existing.id);
-          if (mesh !== null) {
-            const index = clickObstacles.indexOf(mesh);
-            if (index !== -1) {
-              clickObstacles.splice(index, 1);
-            }
-          }
-          coinCounter.setCoins(wallet.coins);
-          saveSave({ wallet, buildings, skins });
-          state = clearTarget(state);
-          marker.visible = false;
-          buildPanel.setMessage(
-            `Removed ${buildingLabel(existing)} (+${refundForKind(existing.kind)} coins).`,
-          );
-          return;
-        }
-
-        const result = placeBuilding(
-          buildings,
-          wallet,
-          buildPanel.getKind(),
-          cell,
-          worldToCell(state.position),
-        );
+      if (existing !== null) {
+        const result = removeBuilding(buildings, wallet, existing.id);
         if (!result.ok) {
-          buildPanel.setMessage(PLACEMENT_MESSAGES[result.reason]);
+          buildPanel.setMessage('That building is already gone.');
           return;
         }
 
         buildings = result.buildings;
         wallet = result.wallet;
         map = mapWithBuildings(buildings);
-        clickObstacles.push(buildingsView.add(result.building));
+        const mesh = buildingsView.remove(existing.id);
+        if (mesh !== null) {
+          const index = pickTargets.findIndex(
+            (target) => target.object === mesh,
+          );
+          if (index !== -1) {
+            pickTargets.splice(index, 1);
+          }
+        }
         coinCounter.setCoins(wallet.coins);
         saveSave({ wallet, buildings, skins });
         state = clearTarget(state);
         marker.visible = false;
-        buildPanel.setMessage('');
+        buildPanel.setMessage(
+          `Removed ${buildingLabel(existing)} (+${refundForKind(existing.kind)} coins).`,
+        );
         return;
       }
 
-      if (blockedCell !== null) {
+      const result = placeBuilding(
+        buildings,
+        wallet,
+        buildPanel.getKind(),
+        cell,
+        worldToCell(state.position),
+      );
+      if (!result.ok) {
+        buildPanel.setMessage(PLACEMENT_MESSAGES[result.reason]);
         return;
       }
-      const cell = worldToCell(point);
-      if (!inBounds(cell) || isBlocked(map, cell)) {
-        return;
-      }
-      const station = stationAtCell(cell);
-      const target = station ? cellToWorld(station.cell) : point;
-      const path = findPath(map, worldToCell(state.position), cell);
-      if (!path) {
-        state = clearTarget(state);
-        marker.visible = false;
-        return;
-      }
-      const waypoints =
-        path.length > 1 ? path.map((pathCell) => cellToWorld(pathCell)) : [];
-      state = setPath(state, target, waypoints);
-      marker.position.x = target.x;
-      marker.position.z = target.z;
-      marker.visible = true;
-    },
-    clickObstacles,
-  );
+
+      buildings = result.buildings;
+      wallet = result.wallet;
+      map = mapWithBuildings(buildings);
+      pickTargets.push({ object: buildingsView.add(result.building) });
+      coinCounter.setCoins(wallet.coins);
+      saveSave({ wallet, buildings, skins });
+      state = clearTarget(state);
+      marker.visible = false;
+      buildPanel.setMessage('');
+      return;
+    }
+
+    // Water, rock, void and buildings are all blocked on the walk map.
+    if (isBlocked(map, cell)) {
+      return;
+    }
+    const station = stationAtCell(cell);
+    const target = station ? cellToWorld(station.cell) : point;
+    const path = findPath(map, worldToCell(state.position), cell);
+    if (!path) {
+      state = clearTarget(state);
+      marker.visible = false;
+      return;
+    }
+    const waypoints =
+      path.length > 1 ? path.map((pathCell) => cellToWorld(pathCell)) : [];
+    state = setPath(state, target, waypoints);
+    marker.position.x = target.x;
+    marker.position.z = target.z;
+    marker.visible = true;
+  });
 
   window.addEventListener('resize', () => resizeRenderer(renderer, camera));
 

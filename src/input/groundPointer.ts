@@ -3,23 +3,35 @@ import { worldToCell, type Cell } from '../game/grid';
 
 export type GroundPoint = { x: number; z: number };
 
+/**
+ * A mesh the pointer can pick. Instanced meshes carry their cells in
+ * instance order so a hit can be mapped back to a cell.
+ */
+export interface PickTarget {
+  object: THREE.Object3D;
+  cells?: readonly Cell[];
+}
+
 /** Maximum pointer travel in pixels that still counts as a click or tap. */
 const MAX_CLICK_DISTANCE = 6;
 
 /**
- * Calls `onGround` for mouse clicks and single-finger taps on the ground or
- * an obstacle. For ground hits, the second argument is null; for obstacle hits
- * it is the obstacle's cell. Drags and multi-touch gestures are ignored.
+ * Calls `onGround` with the hit point and its cell for mouse clicks and
+ * single-finger taps on any pick target. Taps that hit nothing, drags and
+ * multi-touch gestures are ignored.
  */
 export function onGroundPointer(
   element: HTMLElement,
   camera: THREE.PerspectiveCamera,
-  ground: THREE.Object3D,
-  onGround: (point: GroundPoint, blockedCell: Cell | null) => void,
-  obstacles: THREE.Object3D[] = [],
+  targets: readonly PickTarget[],
+  onGround: (point: GroundPoint, cell: Cell) => void,
 ): void {
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
+  const objects = targets.map((target) => target.object);
+  const cellsByObject = new Map(
+    targets.map((target) => [target.object, target.cells]),
+  );
 
   let downId: number | null = null;
   let downX = 0;
@@ -80,19 +92,16 @@ export function onGroundPointer(
 
     camera.updateMatrixWorld();
     raycaster.setFromCamera(ndc, camera);
-    const hit = raycaster.intersectObjects([ground, ...obstacles], false)[0];
+    const hit = raycaster.intersectObjects(objects, false)[0];
     if (!hit) {
       return;
     }
-    if (hit.object !== ground) {
-      const cell = worldToCell({
+    const cell =
+      cellsByObject.get(hit.object)?.[hit.instanceId ?? -1] ??
+      worldToCell({
         x: hit.object.position.x,
         z: hit.object.position.z,
       });
-      onGround({ x: hit.point.x, z: hit.point.z }, cell);
-      return;
-    }
-
-    onGround({ x: hit.point.x, z: hit.point.z }, null);
+    onGround({ x: hit.point.x, z: hit.point.z }, cell);
   });
 }

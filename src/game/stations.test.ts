@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cellToWorld, DEFAULT_MAP, inBounds, isBlocked } from './grid';
+import { cellToWorld, inBounds } from './grid';
+import { cellTypeAt, isWalkableType } from './mapData';
 import {
   ARRIVAL_RADIUS,
   findStationAt,
@@ -8,11 +9,11 @@ import {
 } from './stations';
 
 describe('stations', () => {
-  it('places stations on unique free in-bounds cells', () => {
+  it('places stations on unique walkable in-bounds cells', () => {
     const keys = new Set<string>();
     for (const station of STATIONS) {
       expect(inBounds(station.cell)).toBe(true);
-      expect(isBlocked(DEFAULT_MAP, station.cell)).toBe(false);
+      expect(isWalkableType(cellTypeAt(station.cell))).toBe(true);
       expect(station.title.trim().length).toBeGreaterThan(0);
       expect(station.text.trim().length).toBeGreaterThan(0);
       keys.add(`${station.cell.col},${station.cell.row}`);

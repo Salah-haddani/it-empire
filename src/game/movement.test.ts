@@ -118,8 +118,8 @@ describe('movement', () => {
 });
 
 describe('obstacle collision', () => {
-  // Cell (10, 10) spans x [0, 1], z [0, 1].
-  const map = createGridMap([{ col: 10, row: 10 }]);
+  // Cell (16, 16) spans x [0, 1], z [0, 1].
+  const map = createGridMap([{ col: 16, row: 16 }]);
 
   it('stops at the obstacle edge without entering it', () => {
     let state = setTarget(createMovement(-2, 0.5), { x: 3, z: 0.5 });
@@ -244,7 +244,7 @@ describe('path following', () => {
   });
 
   it('clears all waypoints when a path hits an obstacle', () => {
-    const map = createGridMap([{ col: 10, row: 10 }]);
+    const map = createGridMap([{ col: 16, row: 16 }]);
     let state = setPath(createMovement(-2, 0.5), { x: 3, z: 0.5 }, [
       { x: -0.5, z: 0.5 },
       { x: 0.5, z: 0.5 },

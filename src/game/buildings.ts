@@ -1,13 +1,7 @@
 import type { Wallet } from './coins';
-import {
-  cellKey,
-  createGridMap,
-  DEFAULT_MAP,
-  inBounds,
-  isBlocked,
-  OBSTACLE_CELLS,
-} from './grid';
+import { cellKey, createGridMap, inBounds } from './grid';
 import type { Cell, GridMap } from './grid';
+import { cellTypeAt, ISLAND_MAP, isBuildableType } from './mapData';
 import { stationAtCell } from './stations';
 
 export type BuildingKind = 'box' | 'wall';
@@ -87,7 +81,7 @@ export function placementFailure(
   if (!inBounds(cell)) {
     return 'out-of-bounds';
   }
-  if (isBlocked(DEFAULT_MAP, cell)) {
+  if (!isBuildableType(cellTypeAt(cell))) {
     return 'blocked';
   }
   if (stationAtCell(cell) !== null) {
@@ -161,9 +155,9 @@ export function placeBuilding(
   };
 }
 
-/** Returns the fixed obstacle map extended with all placed buildings. */
+/** Returns the island map extended with all placed buildings. */
 export function mapWithBuildings(buildings: readonly Building[]): GridMap {
-  const blockedCells: Cell[] = [...OBSTACLE_CELLS];
+  const blockedCells: Cell[] = [...ISLAND_MAP.blockedCells];
   const seen = new Set(blockedCells.map(cellKey));
 
   for (const building of buildings) {

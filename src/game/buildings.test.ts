@@ -40,7 +40,7 @@ describe('placeBuilding', () => {
       buildings,
       wallet,
       'box',
-      { col: 2, row: 2 },
+      { col: 6, row: 8 },
       CHARACTER_CELL,
     );
 
@@ -51,7 +51,7 @@ describe('placeBuilding', () => {
     expect(result.building).toEqual({
       id: 'building-1',
       kind: 'box',
-      cell: { col: 2, row: 2 },
+      cell: { col: 6, row: 8 },
     });
     expect(result.buildings).toEqual([result.building]);
     expect(result.wallet).toEqual({
@@ -65,7 +65,7 @@ describe('placeBuilding', () => {
       [],
       walletWith(20),
       'wall',
-      { col: 1, row: 2 },
+      { col: 7, row: 8 },
       CHARACTER_CELL,
     );
     expect(first.ok).toBe(true);
@@ -77,7 +77,7 @@ describe('placeBuilding', () => {
       first.buildings,
       first.wallet,
       'wall',
-      { col: 2, row: 2 },
+      { col: 6, row: 8 },
       CHARACTER_CELL,
     );
     expect(second.ok).toBe(true);
@@ -95,7 +95,7 @@ describe('placeBuilding', () => {
       [],
       walletWith(WALL_COST),
       'wall',
-      { col: 1, row: 1 },
+      { col: 6, row: 8 },
       CHARACTER_CELL,
     );
 
@@ -107,17 +107,21 @@ describe('placeBuilding', () => {
 
   it('rejects cells that cannot be built on without spending coins', () => {
     const buildings: Building[] = [
-      { id: 'building-1', kind: 'box', cell: { col: 4, row: 4 } },
+      { id: 'building-1', kind: 'box', cell: { col: 4, row: 9 } },
     ];
     const wallet = walletWith(100);
 
     const cases = [
       [{ col: -1, row: 0 }, 'out-of-bounds'],
-      [{ col: 20, row: 0 }, 'out-of-bounds'],
-      [{ col: 5, row: 5 }, 'blocked'],
-      [{ col: 3, row: 3 }, 'station'],
+      [{ col: 32, row: 0 }, 'out-of-bounds'],
+      [{ col: 16, row: 16 }, 'blocked'], // plaza path
+      [{ col: 10, row: 15 }, 'blocked'], // bridge
+      [{ col: 16, row: 16 }, 'blocked'], // water
+      [{ col: 4, row: 10 }, 'blocked'], // rock
+      [{ col: 0, row: 0 }, 'blocked'], // void
+      [{ col: 4, row: 15 }, 'station'],
       [CHARACTER_CELL, 'character'],
-      [{ col: 4, row: 4 }, 'occupied'],
+      [{ col: 4, row: 9 }, 'occupied'],
     ] as const;
 
     for (const [cell, reason] of cases) {
@@ -142,7 +146,7 @@ describe('placeBuilding', () => {
         [],
         wallet,
         'box',
-        { col: 1, row: 1 },
+        { col: 6, row: 8 },
         CHARACTER_CELL,
       ),
     ).toEqual({ ok: false, reason: 'not-enough-coins' });
@@ -152,7 +156,7 @@ describe('placeBuilding', () => {
         [],
         walletWith(WALL_COST - 1),
         'wall',
-        { col: 1, row: 1 },
+        { col: 6, row: 8 },
         CHARACTER_CELL,
       ),
     ).toEqual({ ok: false, reason: 'not-enough-coins' });
@@ -166,7 +170,7 @@ describe('placeBuilding', () => {
       buildings,
       wallet,
       'box',
-      { col: 2, row: 2 },
+      { col: 6, row: 8 },
       CHARACTER_CELL,
     );
 
@@ -184,14 +188,14 @@ describe('buildings on the map', () => {
   const building: Building = {
     id: 'building-1',
     kind: 'wall',
-    cell: { col: 2, row: 1 },
+    cell: { col: 7, row: 8 },
   };
 
   it('blocks the building cell for pathfinding and routes around it', () => {
     const map = mapWithBuildings([building]);
     expect(isBlocked(map, building.cell)).toBe(true);
 
-    const path = findPath(map, { col: 1, row: 1 }, { col: 3, row: 1 });
+    const path = findPath(map, { col: 6, row: 8 }, { col: 8, row: 8 });
     expect(path).not.toBeNull();
     expect(path).not.toContainEqual(building.cell);
     expect(path!.length).toBeGreaterThan(3);
@@ -199,7 +203,7 @@ describe('buildings on the map', () => {
 
   it('stops movement at the building edge', () => {
     const map = mapWithBuildings([
-      { id: 'building-1', kind: 'wall', cell: { col: 10, row: 10 } },
+      { id: 'building-1', kind: 'wall', cell: { col: 16, row: 16 } },
     ]);
     let state = setTarget(createMovement(-2, 0.5), { x: 3, z: 0.5 });
     for (let i = 0; i < 100 && state.target; i++) {
@@ -216,12 +220,12 @@ describe('renameBuilding', () => {
   const box: Building = {
     id: 'building-1',
     kind: 'box',
-    cell: { col: 2, row: 2 },
+    cell: { col: 6, row: 8 },
   };
   const wall: Building = {
     id: 'building-2',
     kind: 'wall',
-    cell: { col: 3, row: 2 },
+    cell: { col: 7, row: 8 },
   };
 
   it('renames a building with a trimmed name without mutating inputs', () => {
@@ -299,7 +303,7 @@ describe('renameBuilding', () => {
       [named],
       walletWith(30),
       'wall',
-      { col: 4, row: 2 },
+      { col: 8, row: 8 },
       CHARACTER_CELL,
     );
 
@@ -311,7 +315,7 @@ describe('renameBuilding', () => {
     expect(result.buildings[1]).toEqual({
       id: 'building-2',
       kind: 'wall',
-      cell: { col: 4, row: 2 },
+      cell: { col: 8, row: 8 },
     });
     expect('name' in result.buildings[1]).toBe(false);
   });
@@ -334,12 +338,12 @@ describe('removeBuilding', () => {
   const box: Building = {
     id: 'building-1',
     kind: 'box',
-    cell: { col: 2, row: 2 },
+    cell: { col: 6, row: 8 },
   };
   const wall: Building = {
     id: 'building-2',
     kind: 'wall',
-    cell: { col: 3, row: 2 },
+    cell: { col: 7, row: 8 },
   };
 
   it('refunds half the cost rounded down per kind', () => {
@@ -407,7 +411,7 @@ describe('removeBuilding', () => {
     const placed: Building = {
       id: 'building-1',
       kind: 'wall',
-      cell: { col: 10, row: 10 },
+      cell: { col: 16, row: 16 },
     };
 
     expect(isBlocked(mapWithBuildings([placed]), placed.cell)).toBe(true);
@@ -420,7 +424,7 @@ describe('removeBuilding', () => {
     const map = mapWithBuildings(result.buildings);
     expect(isBlocked(map, placed.cell)).toBe(false);
 
-    const path = findPath(map, { col: 9, row: 10 }, { col: 11, row: 10 });
+    const path = findPath(map, { col: 15, row: 16 }, { col: 17, row: 16 });
     expect(path).toContainEqual(placed.cell);
 
     let state = setTarget(createMovement(-2, 0.5), { x: 0.5, z: 0.5 });
@@ -432,8 +436,8 @@ describe('removeBuilding', () => {
   });
 
   it('finds buildings by cell', () => {
-    expect(buildingAtCell([box, wall], { col: 3, row: 2 })).toBe(wall);
-    expect(buildingAtCell([box, wall], { col: 4, row: 2 })).toBeNull();
+    expect(buildingAtCell([box, wall], { col: 7, row: 8 })).toBe(wall);
+    expect(buildingAtCell([box, wall], { col: 8, row: 8 })).toBeNull();
   });
 
   it('saves the remaining buildings and updated wallet after removal', () => {

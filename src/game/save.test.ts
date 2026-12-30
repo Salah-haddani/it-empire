@@ -12,10 +12,10 @@ describe('save', () => {
         {
           id: 'building-1',
           kind: 'box' as const,
-          cell: { col: 1, row: 2 },
+          cell: { col: 6, row: 8 },
           name: 'Backend',
         },
-        { id: 'building-2', kind: 'wall' as const, cell: { col: 4, row: 4 } },
+        { id: 'building-2', kind: 'wall' as const, cell: { col: 7, row: 8 } },
       ],
       skins: {
         ownedSkinIds: ['classic', 'sunset'],
@@ -29,7 +29,7 @@ describe('save', () => {
     const raw = encodeSave({
       wallet: { coins: 10, rewardedStationIds: [] },
       buildings: [
-        { id: 'building-1', kind: 'box', cell: { col: 1, row: 2 } },
+        { id: 'building-1', kind: 'box', cell: { col: 6, row: 8 } },
       ],
       skins: DEFAULT_SKINS,
     });
@@ -45,7 +45,7 @@ describe('save', () => {
         {
           id: 'building-1',
           kind: 'box',
-          cell: { col: 1, row: 2 },
+          cell: { col: 6, row: 8 },
           name: 'Ignored',
         },
       ],
@@ -53,7 +53,7 @@ describe('save', () => {
     expect(decodeSave(raw)).toEqual({
       wallet: { coins: 20, rewardedStationIds: ['software'] },
       buildings: [
-        { id: 'building-1', kind: 'box', cell: { col: 1, row: 2 } },
+        { id: 'building-1', kind: 'box', cell: { col: 6, row: 8 } },
       ],
       skins: DEFAULT_SKINS,
     });
@@ -68,7 +68,7 @@ describe('save', () => {
         {
           id: 'building-1',
           kind: 'box',
-          cell: { col: 1, row: 2 },
+          cell: { col: 6, row: 8 },
           name: 'Backend',
         },
       ],
@@ -79,12 +79,56 @@ describe('save', () => {
         {
           id: 'building-1',
           kind: 'box',
-          cell: { col: 1, row: 2 },
+          cell: { col: 6, row: 8 },
           name: 'Backend',
         },
       ],
       skins: DEFAULT_SKINS,
     });
+  });
+
+  it('migrates version 4 saves from the old map, refunding buildings that no longer fit', () => {
+    const raw = JSON.stringify({
+      version: 4,
+      coins: 5,
+      rewardedStationIds: ['hardware'],
+      buildings: [
+        // Now void, now a plaza path and still grass.
+        { id: 'building-1', kind: 'box', cell: { col: 1, row: 1 }, name: 'Old' },
+        { id: 'building-2', kind: 'wall', cell: { col: 16, row: 16 } },
+        { id: 'building-3', kind: 'box', cell: { col: 6, row: 8 }, name: 'Keep' },
+      ],
+      skins: { ownedSkinIds: ['classic', 'sunset'], equippedSkinId: 'sunset' },
+    });
+    const migrated = decodeSave(raw);
+
+    expect(migrated).toEqual({
+      wallet: { coins: 5 + 20 + 5, rewardedStationIds: ['hardware'] },
+      buildings: [
+        { id: 'building-3', kind: 'box', cell: { col: 6, row: 8 }, name: 'Keep' },
+      ],
+      skins: { ownedSkinIds: ['classic', 'sunset'], equippedSkinId: 'sunset' },
+    });
+    // Saved at the current version, so the refund never happens twice.
+    expect(decodeSave(encodeSave(migrated))).toEqual(migrated);
+  });
+
+  it('migrates version 2 and 3 saves from the old map the same way', () => {
+    for (const version of [2, 3]) {
+      const raw = JSON.stringify({
+        version,
+        coins: 1,
+        rewardedStationIds: ['software'],
+        buildings: [
+          { id: 'building-1', kind: 'box', cell: { col: 3, row: 3 } },
+        ],
+      });
+      expect(decodeSave(raw)).toEqual({
+        wallet: { coins: 1 + 20, rewardedStationIds: ['software'] },
+        buildings: [],
+        skins: DEFAULT_SKINS,
+      });
+    }
   });
 
   it('saves and restores an empty state', () => {
@@ -197,25 +241,25 @@ describe('save', () => {
     };
     const buildingCases = [
       [null],
-      [{ id: '', kind: 'box', cell: { col: 1, row: 1 } }],
+      [{ id: '', kind: 'box', cell: { col: 6, row: 8 } }],
       [
-        { id: 'building-1', kind: 'box', cell: { col: 1, row: 1 } },
-        { id: 'building-1', kind: 'wall', cell: { col: 2, row: 1 } },
+        { id: 'building-1', kind: 'box', cell: { col: 6, row: 8 } },
+        { id: 'building-1', kind: 'wall', cell: { col: 7, row: 8 } },
       ],
-      [{ id: 'building-1', kind: 'tower', cell: { col: 1, row: 1 } }],
+      [{ id: 'building-1', kind: 'tower', cell: { col: 6, row: 8 } }],
       [{ id: 'building-1', kind: 'box', cell: { col: 1.5, row: 1 } }],
       [{ id: 'building-1', kind: 'box', cell: { col: -1, row: 1 } }],
-      [{ id: 'building-1', kind: 'box', cell: { col: 5, row: 5 } }],
-      [{ id: 'building-1', kind: 'box', cell: { col: 3, row: 3 } }],
+      [{ id: 'building-1', kind: 'box', cell: { col: 10, row: 10 } }],
+      [{ id: 'building-1', kind: 'box', cell: { col: 4, row: 15 } }],
       [
-        { id: 'building-1', kind: 'box', cell: { col: 1, row: 1 } },
-        { id: 'building-2', kind: 'wall', cell: { col: 1, row: 1 } },
+        { id: 'building-1', kind: 'box', cell: { col: 6, row: 8 } },
+        { id: 'building-2', kind: 'wall', cell: { col: 6, row: 8 } },
       ],
       [
         {
           id: 'building-1',
           kind: 'box',
-          cell: { col: 1, row: 1 },
+          cell: { col: 6, row: 8 },
           name: 42,
         },
       ],
@@ -223,7 +267,7 @@ describe('save', () => {
         {
           id: 'building-1',
           kind: 'box',
-          cell: { col: 1, row: 1 },
+          cell: { col: 6, row: 8 },
           name: '',
         },
       ],
@@ -231,7 +275,7 @@ describe('save', () => {
         {
           id: 'building-1',
           kind: 'box',
-          cell: { col: 1, row: 1 },
+          cell: { col: 6, row: 8 },
           name: '   ',
         },
       ],
@@ -239,7 +283,7 @@ describe('save', () => {
         {
           id: 'building-1',
           kind: 'box',
-          cell: { col: 1, row: 1 },
+          cell: { col: 6, row: 8 },
           name: ' padded ',
         },
       ],
@@ -247,7 +291,7 @@ describe('save', () => {
         {
           id: 'building-1',
           kind: 'box',
-          cell: { col: 1, row: 1 },
+          cell: { col: 6, row: 8 },
           name: 'x'.repeat(25),
         },
       ],
@@ -315,7 +359,7 @@ describe('save', () => {
     const state = {
       wallet: { coins: 10, rewardedStationIds: ['hardware'] },
       buildings: [
-        { id: 'building-1', kind: 'wall' as const, cell: { col: 1, row: 2 } },
+        { id: 'building-1', kind: 'wall' as const, cell: { col: 6, row: 8 } },
       ],
       skins: {
         ownedSkinIds: ['classic', 'mint'],

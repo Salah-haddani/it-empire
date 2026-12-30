@@ -1,11 +1,13 @@
 import {
+  BUILDING_COSTS,
   MAX_BUILDING_NAME_LENGTH,
   type Building,
   type BuildingKind,
 } from './buildings';
 import { createWallet, type Wallet } from './coins';
-import { cellKey, DEFAULT_MAP, inBounds, isBlocked } from './grid';
+import { cellKey, inBounds } from './grid';
 import type { Cell } from './grid';
+import { cellTypeAt, isBuildableType } from './mapData';
 import {
   createSkinState,
   DEFAULT_SKIN_ID,
@@ -14,10 +16,12 @@ import {
 } from './skins';
 import { STATIONS, stationAtCell } from './stations';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const LEGACY_WALLET_VERSION = 1;
 const LEGACY_BUILDINGS_VERSION = 2;
 const LEGACY_NAMES_VERSION = 3;
+/** Last version saved on the old square map, before the island (T-018). */
+const LEGACY_SKINS_VERSION = 4;
 
 export interface SaveState {
   readonly wallet: Wallet;
@@ -79,7 +83,7 @@ function readCell(value: unknown): Cell | null {
   const cell = { col, row };
   if (
     !inBounds(cell) ||
-    isBlocked(DEFAULT_MAP, cell) ||
+    !isBuildableType(cellTypeAt(cell)) ||
     stationAtCell(cell) !== null
   ) {
     return null;
@@ -106,10 +110,22 @@ function readName(value: unknown): string | null {
   return trimmed;
 }
 
+interface BuildingsRead {
+  readonly buildings: Building[];
+  /** Coins refunded for buildings that were removed while reading. */
+  readonly refund: number;
+}
+
+/**
+ * Reads the building list. A building on a cell that can no longer be built
+ * on either invalidates the whole save or, when `migrate` is set, is dropped
+ * and refunded at its full price.
+ */
 function readBuildings(
   value: unknown,
   allowNames: boolean,
-): Building[] | null {
+  migrate: boolean,
+): BuildingsRead | null {
   if (!Array.isArray(value)) {
     return null;
   }
@@ -117,6 +133,7 @@ function readBuildings(
   const ids = new Set<string>();
   const cells = new Set<string>();
   const buildings: Building[] = [];
+  let refund = 0;
 
   for (const item of value) {
     if (!isObject(item)) {
@@ -127,9 +144,16 @@ function readBuildings(
       return null;
     }
     const buildingKind = readKind(kind);
-    const buildingCell = readCell(cell);
-    if (buildingKind === null || buildingCell === null) {
+    if (buildingKind === null) {
       return null;
+    }
+    const buildingCell = readCell(cell);
+    if (buildingCell === null) {
+      if (!migrate) {
+        return null;
+      }
+      refund += BUILDING_COSTS[buildingKind];
+      continue;
     }
     let buildingName: string | undefined;
     if (allowNames && name !== undefined) {
@@ -153,7 +177,7 @@ function readBuildings(
     );
   }
 
-  return buildings;
+  return { buildings, refund };
 }
 
 function readSkins(value: unknown): SkinState | null {
@@ -225,22 +249,34 @@ export function decodeSave(raw: string): SaveState {
       : { wallet, buildings: [], skins: createSkinState() };
   }
 
-  if (parsed.version === LEGACY_BUILDINGS_VERSION) {
+  // Saves from the old square map: buildings that are no longer on valid
+  // cells are removed and refunded at full price. Everything else is kept.
+  if (
+    parsed.version === LEGACY_BUILDINGS_VERSION ||
+    parsed.version === LEGACY_NAMES_VERSION ||
+    parsed.version === LEGACY_SKINS_VERSION
+  ) {
     const wallet = readWallet(parsed);
-    const buildings = readBuildings(parsed.buildings, false);
-    if (wallet === null || buildings === null) {
+    const read = readBuildings(
+      parsed.buildings,
+      parsed.version !== LEGACY_BUILDINGS_VERSION,
+      true,
+    );
+    const skins =
+      parsed.version === LEGACY_SKINS_VERSION
+        ? readSkins(parsed.skins)
+        : createSkinState();
+    if (wallet === null || read === null || skins === null) {
       return createSaveState();
     }
-    return { wallet, buildings, skins: createSkinState() };
-  }
-
-  if (parsed.version === LEGACY_NAMES_VERSION) {
-    const wallet = readWallet(parsed);
-    const buildings = readBuildings(parsed.buildings, true);
-    if (wallet === null || buildings === null) {
-      return createSaveState();
-    }
-    return { wallet, buildings, skins: createSkinState() };
+    return {
+      wallet: {
+        coins: wallet.coins + read.refund,
+        rewardedStationIds: wallet.rewardedStationIds,
+      },
+      buildings: read.buildings,
+      skins,
+    };
   }
 
   if (parsed.version !== SAVE_VERSION) {
@@ -248,11 +284,11 @@ export function decodeSave(raw: string): SaveState {
   }
 
   const wallet = readWallet(parsed);
-  const buildings = readBuildings(parsed.buildings, true);
+  const read = readBuildings(parsed.buildings, true, false);
   const skins = readSkins(parsed.skins);
-  if (wallet === null || buildings === null || skins === null) {
+  if (wallet === null || read === null || skins === null) {
     return createSaveState();
   }
 
-  return { wallet, buildings, skins };
+  return { wallet, buildings: read.buildings, skins };
 }
