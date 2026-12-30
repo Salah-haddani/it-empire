@@ -15,10 +15,12 @@ export interface MovementState {
 }
 
 export const WALK_SPEED = 3; // world units per second
-/** Speed reached when the remaining route is longer than RUN_DISTANCE. */
+/** Speed reached when the remaining route is long enough to run. */
 export const RUN_SPEED = 5.5;
-/** Remaining route length from which the character starts running. */
-export const RUN_DISTANCE = 8;
+/** Routes shorter than this stay at walking speed. */
+export const WALK_ONLY_DISTANCE = 5;
+/** Routes at least this long reach full run speed. */
+export const FULL_RUN_DISTANCE = 12;
 /** Speed gained per second while speeding up. */
 export const ACCELERATION = 18;
 /** Speed lost per second while slowing down. */
@@ -94,6 +96,25 @@ export function clearTarget(state: MovementState): MovementState {
 /** Distance needed to stop from `speed` at the normal deceleration. */
 export function brakingDistance(speed: number): number {
   return (speed * speed) / (2 * DECELERATION);
+}
+
+/**
+ * Cruise speed for the route ahead. It blends smoothly between walking and
+ * running so long routes speed up gradually instead of jumping at a threshold.
+ */
+function cruiseSpeedFor(remaining: number, walkSpeed: number): number {
+  const runSpeed = Math.max(walkSpeed, RUN_SPEED);
+  if (remaining <= WALK_ONLY_DISTANCE) {
+    return walkSpeed;
+  }
+  if (remaining >= FULL_RUN_DISTANCE) {
+    return runSpeed;
+  }
+  const t =
+    (remaining - WALK_ONLY_DISTANCE) /
+    (FULL_RUN_DISTANCE - WALK_ONLY_DISTANCE);
+  const eased = t * t * (3 - 2 * t);
+  return walkSpeed + (runSpeed - walkSpeed) * eased;
 }
 
 function remainingDistance(
@@ -179,7 +200,7 @@ export function stepMovement(
     };
   }
 
-  const cruise = remaining > RUN_DISTANCE ? Math.max(speed, RUN_SPEED) : speed;
+  const cruise = cruiseSpeedFor(remaining, speed);
   const stoppingSpeed = Math.sqrt(2 * DECELERATION * remaining);
   const desiredSpeed = Math.min(cruise, stoppingSpeed);
   const step = advanceSpeed(state.speed, desiredSpeed, dt);

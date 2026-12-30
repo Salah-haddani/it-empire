@@ -97,6 +97,28 @@ describe('movement', () => {
     }
   });
 
+  it('blends smoothly between run and walk speed', () => {
+    let state = setTarget(createMovement(), { x: 20, z: 0 });
+    let previous = state.speed;
+    let maxDrop = 0;
+    let sawIntermediate = false;
+    state = runToRest(state, 0.05, null, (current) => {
+      if (current.position.x < 17) {
+        maxDrop = Math.max(maxDrop, previous - current.speed);
+      }
+      if (
+        current.speed > WALK_SPEED + 0.2 &&
+        current.speed < RUN_SPEED - 0.2
+      ) {
+        sawIntermediate = true;
+      }
+      previous = current.speed;
+    });
+    expect(sawIntermediate).toBe(true);
+    expect(maxDrop).toBeLessThan(0.25);
+    expect(state.position).toEqual({ x: 20, z: 0 });
+  });
+
   it('decelerates before reaching the target', () => {
     let state = setTarget(createMovement(), { x: 5, z: 0 });
     let sawSlowdown = false;
