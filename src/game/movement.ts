@@ -1,4 +1,4 @@
-import { CELL_SIZE, cellToWorld } from './grid';
+import { distanceToObstacle } from './clearance';
 import type { GridMap, Point } from './grid';
 
 export type { Point } from './grid';
@@ -10,9 +10,19 @@ export interface MovementState {
   target: Point | null;
   /** Intermediate points to visit before the final target. */
   waypoints: Point[];
+  /** Current speed in world units per second. */
+  speed: number;
 }
 
 export const WALK_SPEED = 3; // world units per second
+/** Speed reached when the remaining route is longer than RUN_DISTANCE. */
+export const RUN_SPEED = 5.5;
+/** Remaining route length from which the character starts running. */
+export const RUN_DISTANCE = 8;
+/** Speed gained per second while speeding up. */
+export const ACCELERATION = 18;
+/** Speed lost per second while slowing down. */
+export const DECELERATION = 22;
 /** Longest time step applied in one update, to avoid jumps after tab switches. */
 export const MAX_FRAME_DELTA = 0.1;
 /** Radius of the character capsule on the ground plane. */
@@ -27,6 +37,7 @@ export function createMovement(x = 0, z = 0): MovementState {
     facing: { x: 0, z: 1 },
     target: null,
     waypoints: [],
+    speed: 0,
   };
 }
 
@@ -58,12 +69,17 @@ export function setPath(
     facing: distance === 0 ? state.facing : dir,
     target: { x: target.x, z: target.z },
     waypoints: waypoints.map((point) => ({ x: point.x, z: point.z })),
+    speed: state.speed,
   };
 }
 
 /** Cancels the current walk and clears the target. */
 export function clearTarget(state: MovementState): MovementState {
-  if (state.target === null && state.waypoints.length === 0) {
+  if (
+    state.target === null &&
+    state.waypoints.length === 0 &&
+    state.speed === 0
+  ) {
     return state;
   }
   return {
@@ -71,69 +87,65 @@ export function clearTarget(state: MovementState): MovementState {
     facing: state.facing,
     target: null,
     waypoints: [],
+    speed: 0,
   };
 }
 
-/** Distance along a ray from `from` before it enters an expanded blocked cell. */
-function distanceToObstacle(
-  from: Point,
-  dir: Point,
-  maxDistance: number,
-  map: GridMap,
-  radius: number,
-): number | null {
-  let nearest: number | null = null;
+/** Distance needed to stop from `speed` at the normal deceleration. */
+export function brakingDistance(speed: number): number {
+  return (speed * speed) / (2 * DECELERATION);
+}
 
-  for (const cell of map.blockedCells) {
-    const center = cellToWorld(cell);
-    const minX = center.x - CELL_SIZE / 2 - radius;
-    const maxX = center.x + CELL_SIZE / 2 + radius;
-    const minZ = center.z - CELL_SIZE / 2 - radius;
-    const maxZ = center.z + CELL_SIZE / 2 + radius;
-
-    let enter = 0;
-    let exit = maxDistance;
-
-    if (Math.abs(dir.x) < EPSILON) {
-      if (from.x < minX || from.x > maxX) {
-        continue;
-      }
-    } else {
-      let t1 = (minX - from.x) / dir.x;
-      let t2 = (maxX - from.x) / dir.x;
-      if (t1 > t2) {
-        [t1, t2] = [t2, t1];
-      }
-      enter = Math.max(enter, t1);
-      exit = Math.min(exit, t2);
-    }
-
-    if (Math.abs(dir.z) < EPSILON) {
-      if (from.z < minZ || from.z > maxZ) {
-        continue;
-      }
-    } else {
-      let t1 = (minZ - from.z) / dir.z;
-      let t2 = (maxZ - from.z) / dir.z;
-      if (t1 > t2) {
-        [t1, t2] = [t2, t1];
-      }
-      enter = Math.max(enter, t1);
-      exit = Math.min(exit, t2);
-    }
-
-    if (enter <= exit && exit > 0) {
-      nearest = nearest === null ? enter : Math.min(nearest, enter);
-    }
+function remainingDistance(
+  position: Point,
+  waypoints: readonly Point[],
+  target: Point,
+): number {
+  let total = 0;
+  let previous = position;
+  for (const point of waypoints) {
+    total += Math.hypot(point.x - previous.x, point.z - previous.z);
+    previous = point;
   }
+  return total + Math.hypot(target.x - previous.x, target.z - previous.z);
+}
 
-  return nearest;
+interface SpeedStep {
+  speed: number;
+  distance: number;
+}
+
+/**
+ * Moves the speed toward `targetSpeed` with constant acceleration, returning
+ * the exact distance covered during the step.
+ */
+function advanceSpeed(
+  speed: number,
+  targetSpeed: number,
+  dt: number,
+): SpeedStep {
+  if (speed === targetSpeed) {
+    return { speed, distance: speed * dt };
+  }
+  const accelerating = speed < targetSpeed;
+  const rate = accelerating ? ACCELERATION : DECELERATION;
+  const changeTime = Math.abs(targetSpeed - speed) / rate;
+  if (changeTime >= dt) {
+    const next = accelerating
+      ? speed + rate * dt
+      : speed - rate * dt;
+    return { speed: next, distance: ((speed + next) / 2) * dt };
+  }
+  const toTarget = ((speed + targetSpeed) / 2) * changeTime;
+  const hold = targetSpeed * (dt - changeTime);
+  return { speed: targetSpeed, distance: toTarget + hold };
 }
 
 /**
  * Advances the character toward its target by `deltaSeconds`.
- * Pure and frame-rate independent; follows waypoints in order, stops exactly
- * on the target and stops at the edge of blocked cells when a map is given.
+ * Pure and frame-rate independent; follows waypoints in order, speeds up,
+ * slows down to stop exactly on the target, and stops at the edge of blocked
+ * cells when a map is given.
  */
 export function stepMovement(
   state: MovementState,
@@ -151,11 +163,27 @@ export function stepMovement(
     return state;
   }
 
-  let position = state.position;
-  let facing = state.facing;
   const target = state.target;
   let waypoints = state.waypoints;
-  let remaining = speed * dt;
+  let position = state.position;
+  let facing = state.facing;
+
+  const remaining = remainingDistance(position, waypoints, target);
+  if (remaining <= EPSILON) {
+    return {
+      position: { x: target.x, z: target.z },
+      facing,
+      target: null,
+      waypoints: [],
+      speed: 0,
+    };
+  }
+
+  const cruise = remaining > RUN_DISTANCE ? Math.max(speed, RUN_SPEED) : speed;
+  const stoppingSpeed = Math.sqrt(2 * DECELERATION * remaining);
+  const desiredSpeed = Math.min(cruise, stoppingSpeed);
+  const step = advanceSpeed(state.speed, desiredSpeed, dt);
+  let budget = step.distance;
   let changed = false;
 
   while (true) {
@@ -169,18 +197,19 @@ export function stepMovement(
         continue;
       }
       return {
-        position: { ...target },
+        position: { x: target.x, z: target.z },
         facing,
         target: null,
         waypoints: [],
+        speed: 0,
       };
     }
 
-    if (remaining <= 0) {
+    if (budget <= 0) {
       break;
     }
 
-    const travel = Math.min(remaining, distance);
+    const travel = Math.min(budget, distance);
 
     if (map) {
       const hit = distanceToObstacle(position, dir, travel, map, radius);
@@ -194,15 +223,17 @@ export function stepMovement(
           facing: dir,
           target: null,
           waypoints: [],
+          speed: 0,
         };
       }
     }
 
-    if (remaining >= distance) {
+    facing = dir;
+    changed = true;
+
+    if (budget >= distance) {
       position = { x: legTarget.x, z: legTarget.z };
-      remaining -= distance;
-      facing = dir;
-      changed = true;
+      budget -= distance;
 
       if (waypoints.length > 0) {
         waypoints = waypoints.slice(1);
@@ -210,23 +241,22 @@ export function stepMovement(
       }
 
       return {
-        position: { ...target },
+        position: { x: target.x, z: target.z },
         facing: dir,
         target: null,
         waypoints: [],
+        speed: 0,
       };
     }
 
     position = {
-      x: position.x + dir.x * remaining,
-      z: position.z + dir.z * remaining,
+      x: position.x + dir.x * budget,
+      z: position.z + dir.z * budget,
     };
-    facing = dir;
-    changed = true;
     break;
   }
 
-  if (!changed) {
+  if (!changed && step.speed === state.speed) {
     return state;
   }
 
@@ -235,5 +265,6 @@ export function stepMovement(
     facing,
     target,
     waypoints,
+    speed: step.speed,
   };
 }

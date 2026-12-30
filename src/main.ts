@@ -1,14 +1,18 @@
 import './style.css';
 import {
+  brakingDistance,
   clearTarget,
   createMovement,
   MAX_FRAME_DELTA,
   setPath,
+  setTarget,
   stepMovement,
   WALK_SPEED,
 } from './game/movement';
 import { cellToWorld, isBlocked, worldToCell } from './game/grid';
-import { findPath } from './game/pathfinding';
+import { findPath, smoothPath } from './game/pathfinding';
+import { facingAngle, TURN_SPEED, turnAngle } from './game/turning';
+import { createMovementKeys } from './input/movementKeys';
 import { SPAWN_CELL } from './game/mapData';
 import { createRenderer, createScene, resizeRenderer } from './render/scene';
 import { createSkyDome } from './render/skyDome';
@@ -21,6 +25,7 @@ import { createGridLines } from './render/gridLines';
 import { createCharacter } from './render/character';
 import { applyCamera, createCamera } from './render/camera';
 import { createTargetMarker } from './render/targetMarker';
+import { createDust } from './render/dust';
 import { createStations } from './render/stations';
 import { createBuildingsView } from './render/buildings';
 import type { AssetLibrary } from './render/assets';
@@ -92,8 +97,11 @@ function startGame(assets: AssetLibrary): void {
   });
   scene.add(character.group);
 
-  const marker = createTargetMarker();
-  scene.add(marker);
+  const marker = createTargetMarker({ motion });
+  scene.add(marker.group);
+
+  const dust = createDust({ motion });
+  scene.add(dust.mesh);
 
   const stations = createStations();
   scene.add(stations.group);
@@ -119,6 +127,9 @@ function startGame(assets: AssetLibrary): void {
   let state = createMovement(spawn.x, spawn.z);
   let visitStationId: string | null = null;
   let renameTargetId: string | null = null;
+  let keyDriving = false;
+  let keyBraking = false;
+  let characterAngle = facingAngle(state.facing);
 
   const buildPanel = createBuildPanel(container, {
     onModeChange(active) {
@@ -126,14 +137,14 @@ function startGame(assets: AssetLibrary): void {
       gridLines.visible = active;
       if (active) {
         state = clearTarget(state);
-        marker.visible = false;
+        marker.clear();
       }
     },
     onRenameModeChange(active) {
       renameTargetId = null;
       if (active) {
         state = clearTarget(state);
-        marker.visible = false;
+        marker.clear();
       }
     },
     onCancelRename() {
@@ -202,7 +213,7 @@ function startGame(assets: AssetLibrary): void {
       if (open) {
         buildPanel.setActive(false);
         state = clearTarget(state);
-        marker.visible = false;
+        marker.clear();
       }
     },
     onBuy(skinId) {
@@ -242,6 +253,7 @@ function startGame(assets: AssetLibrary): void {
     renderer.domElement,
     createCameraState(),
   );
+  const movementKeys = createMovementKeys();
 
   onGroundPointer(renderer.domElement, camera, pickTargets, (point, cell) => {
     if (shopPanel.isOpen()) {
@@ -282,7 +294,7 @@ function startGame(assets: AssetLibrary): void {
         coinCounter.setCoins(wallet.coins);
         saveSave({ wallet, buildings, skins });
         state = clearTarget(state);
-        marker.visible = false;
+        marker.clear();
         buildPanel.setMessage(
           `Removed ${buildingLabel(existing)} (+${refundForKind(existing.kind)} coins).`,
         );
@@ -308,7 +320,7 @@ function startGame(assets: AssetLibrary): void {
       coinCounter.setCoins(wallet.coins);
       saveSave({ wallet, buildings, skins });
       state = clearTarget(state);
-      marker.visible = false;
+      marker.clear();
       buildPanel.setMessage('');
       return;
     }
@@ -322,24 +334,58 @@ function startGame(assets: AssetLibrary): void {
     const path = findPath(map, worldToCell(state.position), cell);
     if (!path) {
       state = clearTarget(state);
-      marker.visible = false;
+      marker.clear();
       return;
     }
-    const waypoints =
-      path.length > 1 ? path.map((pathCell) => cellToWorld(pathCell)) : [];
+    const route = smoothPath(map, path);
+    const waypoints = route
+      .slice(1)
+      .map((pathCell) => cellToWorld(pathCell));
     state = setPath(state, target, waypoints);
-    marker.position.x = target.x;
-    marker.position.z = target.z;
-    marker.visible = true;
+    marker.setPath(target, waypoints);
+    keyBraking = false;
   });
 
   window.addEventListener('resize', () => resizeRenderer(renderer, camera));
 
   let lastTime = performance.now();
+  let elapsed = 0;
 
   renderer.setAnimationLoop((time) => {
     const deltaSeconds = (time - lastTime) / 1000;
     lastTime = time;
+    elapsed += deltaSeconds;
+
+    const uiBlocked = buildPanel.isActive() || shopPanel.isOpen();
+    const keyDirection = uiBlocked
+      ? null
+      : movementKeys.direction(cameraControls.getState().yaw);
+
+    if (keyDirection !== null) {
+      const lookahead = 0.5;
+      state = setTarget(state, {
+        x: state.position.x + keyDirection.x * lookahead,
+        z: state.position.z + keyDirection.z * lookahead,
+      });
+      keyDriving = true;
+      keyBraking = false;
+      marker.clear();
+    } else {
+      if (keyDriving) {
+        keyDriving = false;
+        if (state.target !== null && state.speed > 0) {
+          const stop = brakingDistance(state.speed);
+          state = setTarget(state, {
+            x: state.position.x + state.facing.x * stop,
+            z: state.position.z + state.facing.z * stop,
+          });
+          keyBraking = true;
+        }
+      }
+      if (keyBraking && state.target === null) {
+        keyBraking = false;
+      }
+    }
 
     const previousPosition = state.position;
     state = stepMovement(state, deltaSeconds, WALK_SPEED, map);
@@ -356,9 +402,21 @@ function startGame(assets: AssetLibrary): void {
     miniIslands.update(deltaSeconds);
 
     character.group.position.set(state.position.x, 0, state.position.z);
-    character.face(Math.atan2(state.facing.x, state.facing.z));
+    const targetAngle = facingAngle(state.facing);
+    characterAngle = turnAngle(
+      characterAngle,
+      targetAngle,
+      TURN_SPEED * Math.min(Math.max(deltaSeconds, 0), MAX_FRAME_DELTA),
+    );
+    character.face(characterAngle);
     character.update(deltaSeconds, speed);
-    marker.visible = state.target !== null;
+    dust.update(deltaSeconds, state.position, speed, characterAngle);
+    marker.update(
+      deltaSeconds,
+      elapsed,
+      state.position,
+      state.target !== null && !keyDriving && !keyBraking,
+    );
 
     const reachedStation =
       state.target === null &&

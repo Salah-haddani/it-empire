@@ -1,5 +1,5 @@
 # T-021: Movement that feels good
-Status: Todo
+Status: Done
 Suggested model: DeepSeek Flash
 
 ## Goal
@@ -22,8 +22,8 @@ Jumping, physics engine.
 - Do not break saves or existing features.
 
 ## Acceptance criteria
-- [ ] Never passes through blocked cells (unit tests)
-- [ ] Stops exactly on target
-- [ ] Works with mouse and touch
-- [ ] `npm run build` and `npm test` pass
+- [x] Never passes through blocked cells (unit tests)
+- [x] Stops exactly on target
+- [x] Works with mouse and touch
+- [x] `npm run build` and `npm test` pass
 - [ ] Developer checked it on a phone and saved a screenshot in docs/screenshots/
