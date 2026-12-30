@@ -8,7 +8,9 @@ with thanks to the creator.
 - Creator: Kay Lousberg (https://kaylousberg.itch.io/)
 - Source: KayKit Adventurers Character Pack 2.0 pack
 - License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
-- Files used: `public/models/adventurers/Knight.glb`
+- Files used: `public/models/adventurers/` (`Knight`, `Barbarian`, `Ranger`,
+  `Rogue` and the `Rig_Medium_General` / `Rig_Medium_MovementBasic`
+  animation sets)
 
 ## KayKit Forest Nature Pack 1.0
 

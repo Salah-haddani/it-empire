@@ -29,6 +29,11 @@ describe('skins', () => {
     expect(isKnownSkinId('missing')).toBe(false);
   });
 
+  it('gives every skin its own character', () => {
+    const characters = SKINS.map((skin) => skin.character);
+    expect(new Set(characters).size).toBe(SKINS.length);
+  });
+
   it('buys a skin once, deducts its cost and equips it without mutating inputs', () => {
     const paid = SKINS.find((skin) => skin.id !== DEFAULT_SKIN_ID)!;
     const skins = createSkinState();

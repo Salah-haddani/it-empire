@@ -25,6 +25,8 @@ export type AssetProgressListener = (progress: AssetLoadProgress) => void;
 
 export interface AssetLibrary {
   getModel(id: ModelId): THREE.Group;
+  /** Animation clips of an entry; empty until it has loaded. */
+  getClips(id: ModelId): readonly THREE.AnimationClip[];
 }
 
 export interface AssetLoader extends AssetLibrary {
@@ -35,7 +37,11 @@ export interface AssetLoader extends AssetLibrary {
 type EntryState =
   | { readonly status: 'idle' }
   | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly scene: THREE.Group }
+  | {
+      readonly status: 'ready';
+      readonly scene: THREE.Group;
+      readonly animations: readonly THREE.AnimationClip[];
+    }
   | { readonly status: 'failed' };
 
 /** Loads every manifest model once and hands out independent clones. */
@@ -93,7 +99,11 @@ export function createAssetLoader(): AssetLoader {
               loader.load(
                 entry.url,
                 (gltf) => {
-                  finish({ status: 'ready', scene: gltf.scene });
+                  finish({
+                    status: 'ready',
+                    scene: gltf.scene,
+                    animations: gltf.animations,
+                  });
                 },
                 (event) => {
                   if (!event.lengthComputable || event.total <= 0) {
@@ -149,6 +159,11 @@ export function createAssetLoader(): AssetLoader {
       }
 
       return createFallback(entry);
+    },
+
+    getClips(id: ModelId): readonly THREE.AnimationClip[] {
+      const state = states.get(id);
+      return state?.status === 'ready' ? state.animations : [];
     },
   };
 }

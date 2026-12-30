@@ -2,6 +2,7 @@ import './style.css';
 import {
   clearTarget,
   createMovement,
+  MAX_FRAME_DELTA,
   setPath,
   stepMovement,
   WALK_SPEED,
@@ -29,6 +30,7 @@ import {
 } from './input/groundPointer';
 import { createCameraControls } from './input/cameraControls';
 import { createCameraState } from './game/camera';
+import { QUALITY_SETTINGS } from './game/quality';
 import { findStationAt, stationAtCell, STATIONS } from './game/stations';
 import { awardCoinsForStation } from './game/coins';
 import {
@@ -64,7 +66,8 @@ function startGame(assets: AssetLibrary): void {
   const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = createScene();
   scene.add(createSkyDome());
-  const renderer = createRenderer(container, loadQuality());
+  const quality = loadQuality();
+  const renderer = createRenderer(container, quality);
   const debugOverlay = createDebugOverlay(container);
   const camera = createCamera(window.innerWidth / window.innerHeight);
   scene.add(createIslandBody());
@@ -84,7 +87,9 @@ function startGame(assets: AssetLibrary): void {
   const gridLines = createGridLines();
   scene.add(gridLines);
 
-  const character = createCharacter();
+  const character = createCharacter(assets, {
+    blobShadow: !QUALITY_SETTINGS[quality].shadows,
+  });
   scene.add(character.group);
 
   const marker = createTargetMarker();
@@ -179,6 +184,7 @@ function startGame(assets: AssetLibrary): void {
       wallet = result.wallet;
       if (result.awarded > 0) {
         saveSave({ wallet, buildings, skins });
+        character.playOnce('cheer');
       }
       coinCounter.setCoins(wallet.coins);
       return result.awarded;
@@ -335,7 +341,14 @@ function startGame(assets: AssetLibrary): void {
     const deltaSeconds = (time - lastTime) / 1000;
     lastTime = time;
 
+    const previousPosition = state.position;
     state = stepMovement(state, deltaSeconds, WALK_SPEED, map);
+    const moved = Math.hypot(
+      state.position.x - previousPosition.x,
+      state.position.z - previousPosition.z,
+    );
+    const frameDelta = Math.min(Math.max(deltaSeconds, 0), MAX_FRAME_DELTA);
+    const speed = frameDelta > 0 ? moved / frameDelta : 0;
     cameraControls.update(deltaSeconds);
     clouds.update(deltaSeconds);
     world.water.update(deltaSeconds);
@@ -343,7 +356,8 @@ function startGame(assets: AssetLibrary): void {
     miniIslands.update(deltaSeconds);
 
     character.group.position.set(state.position.x, 0, state.position.z);
-    character.group.rotation.y = Math.atan2(state.facing.x, state.facing.z);
+    character.face(Math.atan2(state.facing.x, state.facing.z));
+    character.update(deltaSeconds, speed);
     marker.visible = state.target !== null;
 
     const reachedStation =
@@ -356,6 +370,7 @@ function startGame(assets: AssetLibrary): void {
       if (visitStationId !== reachedStation.id) {
         visitStationId = reachedStation.id;
         infoCard.open(reachedStation);
+        character.playOnce('interact');
       }
     } else {
       visitStationId = null;

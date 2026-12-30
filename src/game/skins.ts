@@ -1,9 +1,13 @@
 import type { Wallet } from './coins';
 
+/** KayKit character each skin shows in the world. */
+export type SkinCharacter = 'knight' | 'barbarian' | 'ranger' | 'rogue';
+
 export interface Skin {
   readonly id: string;
   readonly label: string;
   readonly cost: number;
+  readonly character: SkinCharacter;
   readonly bodyColor: number;
   readonly accentColor: number;
 }
@@ -20,6 +24,7 @@ export const SKINS: readonly Skin[] = [
     id: 'classic',
     label: 'Classic',
     cost: 0,
+    character: 'knight',
     bodyColor: 0x2f6fed,
     accentColor: 0xffd166,
   },
@@ -27,6 +32,7 @@ export const SKINS: readonly Skin[] = [
     id: 'sunset',
     label: 'Sunset',
     cost: 10,
+    character: 'barbarian',
     bodyColor: 0xe4572e,
     accentColor: 0xffe4a3,
   },
@@ -34,6 +40,7 @@ export const SKINS: readonly Skin[] = [
     id: 'mint',
     label: 'Mint',
     cost: 20,
+    character: 'ranger',
     bodyColor: 0x10b981,
     accentColor: 0xfef3c7,
   },
@@ -41,6 +48,7 @@ export const SKINS: readonly Skin[] = [
     id: 'midnight',
     label: 'Midnight',
     cost: 30,
+    character: 'rogue',
     bodyColor: 0x1e293b,
     accentColor: 0x38bdf8,
   },

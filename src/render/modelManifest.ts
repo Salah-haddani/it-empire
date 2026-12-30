@@ -22,6 +22,38 @@ export const MODEL_MANIFEST = {
     rigged: true,
     fallback: { shape: 'capsule', color: 'techGlow' },
   },
+  'adventurer.barbarian': {
+    url: '/models/adventurers/Barbarian.glb',
+    sidecars: [],
+    rigged: true,
+    fallback: { shape: 'capsule', color: 'techGlow' },
+  },
+  'adventurer.ranger': {
+    url: '/models/adventurers/Ranger.glb',
+    sidecars: [],
+    rigged: true,
+    fallback: { shape: 'capsule', color: 'techGlow' },
+  },
+  'adventurer.rogue': {
+    url: '/models/adventurers/Rogue.glb',
+    sidecars: [],
+    rigged: true,
+    fallback: { shape: 'capsule', color: 'techGlow' },
+  },
+  // Clip-only entries: read through getClips, never getModel, so their
+  // fallback shape is never built.
+  'adventurer.animations.general': {
+    url: '/models/adventurers/Rig_Medium_General.glb',
+    sidecars: [],
+    rigged: true,
+    fallback: { shape: 'capsule', color: 'techGlow' },
+  },
+  'adventurer.animations.movement': {
+    url: '/models/adventurers/Rig_Medium_MovementBasic.glb',
+    sidecars: [],
+    rigged: true,
+    fallback: { shape: 'capsule', color: 'techGlow' },
+  },
   'nature.flower.a': {
     url: '/models/flowers/flower_redA.glb',
     sidecars: [],
