@@ -3,6 +3,7 @@ import { isCorrect, questionForStation } from '../game/quiz';
 
 export interface InfoCardOptions {
   onCorrectAnswer?: (station: Station) => number;
+  onOpenChange?: (open: boolean, station: Station | null) => void;
 }
 
 export interface InfoCard {
@@ -56,6 +57,7 @@ export function createInfoCard(
   container.append(overlay);
 
   let solved = false;
+  let isOpen = false;
 
   function resetQuiz(station: Station): void {
     solved = false;
@@ -109,8 +111,13 @@ export function createInfoCard(
   }
 
   function close(): void {
+    const wasOpen = isOpen;
+    isOpen = false;
     overlay.hidden = true;
     solved = false;
+    if (wasOpen) {
+      options.onOpenChange?.(false, null);
+    }
   }
 
   closeButton.addEventListener('click', close);
@@ -138,6 +145,8 @@ export function createInfoCard(
       text.textContent = station.text;
       resetQuiz(station);
       overlay.hidden = false;
+      isOpen = true;
+      options.onOpenChange?.(true, station);
       closeButton.focus({ preventScroll: true });
     },
     close,

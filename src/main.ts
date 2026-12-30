@@ -23,11 +23,12 @@ import { createProps } from './render/props';
 import { createMiniIslands } from './render/miniIslands';
 import { createGridLines } from './render/gridLines';
 import { createCharacter } from './render/character';
-import { applyCamera, createCamera } from './render/camera';
+import { applyPose, createCamera } from './render/camera';
 import { createTargetMarker } from './render/targetMarker';
 import { createDust } from './render/dust';
 import { createStations } from './render/stations';
 import { createBuildingsView } from './render/buildings';
+import { createOcclusionFader } from './render/occlusion';
 import type { AssetLibrary } from './render/assets';
 import {
   onGroundPointer,
@@ -35,6 +36,20 @@ import {
 } from './input/groundPointer';
 import { createCameraControls } from './input/cameraControls';
 import { createCameraState } from './game/camera';
+import {
+  cameraRigPose,
+  createCameraRig,
+  stepCameraRig,
+} from './game/cameraRig';
+import {
+  createIntroPoses,
+  createIntroState,
+  introPose,
+  isIntroActive,
+  skipIntro,
+  stepIntro,
+} from './game/cameraIntro';
+import { CHARACTER_SIGHT_HEIGHT } from './game/occlusion';
 import { QUALITY_SETTINGS } from './game/quality';
 import { findStationAt, stationAtCell, STATIONS } from './game/stations';
 import { awardCoinsForStation } from './game/coins';
@@ -115,9 +130,17 @@ function startGame(assets: AssetLibrary): void {
 
   const buildingsView = createBuildingsView();
   scene.add(buildingsView.group);
+  const occlusion = createOcclusionFader();
+  for (const occluder of props.occluders) {
+    occlusion.add(occluder);
+  }
   const pickTargets: PickTarget[] = [...world.pickTargets];
   for (const building of buildings) {
     pickTargets.push({ object: buildingsView.add(building) });
+    const occluder = buildingsView.occluder(building.id);
+    if (occluder !== null) {
+      occlusion.add(occluder);
+    }
   }
 
   const coinCounter = createCoinCounter(container);
@@ -130,6 +153,25 @@ function startGame(assets: AssetLibrary): void {
   let keyDriving = false;
   let keyBraking = false;
   let characterAngle = facingAngle(state.facing);
+  let stationCardOpen = false;
+
+  const introPoses = createIntroPoses(spawn);
+  let intro = createIntroState(motion);
+  let rig = createCameraRig(spawn);
+
+  // The first tap during the flyover skips it and does not order a walk.
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!isIntroActive(intro)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      intro = skipIntro(intro);
+    },
+    { capture: true, passive: false },
+  );
 
   const buildPanel = createBuildPanel(container, {
     onModeChange(active) {
@@ -190,6 +232,9 @@ function startGame(assets: AssetLibrary): void {
   };
 
   const infoCard = createInfoCard(container, {
+    onOpenChange(open) {
+      stationCardOpen = open;
+    },
     onCorrectAnswer(station) {
       const result = awardCoinsForStation(wallet, station.id);
       wallet = result.wallet;
@@ -282,6 +327,7 @@ function startGame(assets: AssetLibrary): void {
         buildings = result.buildings;
         wallet = result.wallet;
         map = mapWithBuildings(buildings);
+        occlusion.remove(`building-${existing.id}`);
         const mesh = buildingsView.remove(existing.id);
         if (mesh !== null) {
           const index = pickTargets.findIndex(
@@ -317,6 +363,10 @@ function startGame(assets: AssetLibrary): void {
       wallet = result.wallet;
       map = mapWithBuildings(buildings);
       pickTargets.push({ object: buildingsView.add(result.building) });
+      const occluder = buildingsView.occluder(result.building.id);
+      if (occluder !== null) {
+        occlusion.add(occluder);
+      }
       coinCounter.setCoins(wallet.coins);
       saveSave({ wallet, buildings, skins });
       state = clearTarget(state);
@@ -355,11 +405,14 @@ function startGame(assets: AssetLibrary): void {
     const deltaSeconds = (time - lastTime) / 1000;
     lastTime = time;
     elapsed += deltaSeconds;
+    intro = stepIntro(intro, deltaSeconds);
+    const introActive = isIntroActive(intro);
 
-    const uiBlocked = buildPanel.isActive() || shopPanel.isOpen();
+    const uiBlocked =
+      buildPanel.isActive() || shopPanel.isOpen() || introActive;
     const keyDirection = uiBlocked
       ? null
-      : movementKeys.direction(cameraControls.getState().yaw);
+      : movementKeys.direction(rig.orbit.yaw);
 
     if (keyDirection !== null) {
       const lookahead = 0.5;
@@ -395,7 +448,9 @@ function startGame(assets: AssetLibrary): void {
     );
     const frameDelta = Math.min(Math.max(deltaSeconds, 0), MAX_FRAME_DELTA);
     const speed = frameDelta > 0 ? moved / frameDelta : 0;
-    cameraControls.update(deltaSeconds);
+    if (!introActive) {
+      cameraControls.update(deltaSeconds);
+    }
     clouds.update(deltaSeconds);
     world.water.update(deltaSeconds);
     props.update(deltaSeconds);
@@ -421,7 +476,8 @@ function startGame(assets: AssetLibrary): void {
     const reachedStation =
       state.target === null &&
       !buildPanel.isActive() &&
-      !shopPanel.isOpen()
+      !shopPanel.isOpen() &&
+      !introActive
         ? findStationAt(state.position, STATIONS)
         : null;
     if (reachedStation) {
@@ -434,12 +490,34 @@ function startGame(assets: AssetLibrary): void {
       visitStationId = null;
     }
 
-    applyCamera(
-      camera,
-      cameraControls.getState(),
-      state.position.x,
-      state.position.z,
-    );
+    if (!introActive) {
+      rig = stepCameraRig(
+        rig,
+        {
+          desired: cameraControls.getState(),
+          target: state.position,
+          velocity: {
+            x: state.facing.x * state.speed,
+            z: state.facing.z * state.speed,
+          },
+          focus: stationCardOpen && motion,
+        },
+        deltaSeconds,
+      );
+    }
+    const pose = introActive ? introPose(intro, introPoses) : cameraRigPose(rig);
+    applyPose(camera, pose);
+    if (!introActive) {
+      occlusion.update(
+        {
+          x: state.position.x,
+          y: CHARACTER_SIGHT_HEIGHT,
+          z: state.position.z,
+        },
+        pose.position,
+        deltaSeconds,
+      );
+    }
     renderer.render(scene, camera);
     if (debugOverlay !== null) {
       const { calls, triangles } = renderer.info.render;
@@ -447,7 +525,10 @@ function startGame(assets: AssetLibrary): void {
     }
   });
 
-  applyCamera(camera, cameraControls.getState(), state.position.x, state.position.z);
+  applyPose(
+    camera,
+    isIntroActive(intro) ? introPose(intro, introPoses) : cameraRigPose(rig),
+  );
 }
 
 async function boot(): Promise<void> {

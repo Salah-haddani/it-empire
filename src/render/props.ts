@@ -7,11 +7,14 @@ import {
 } from '../game/decorations';
 import type { AssetLibrary } from './assets';
 import type { ModelId } from './modelManifest';
+import type { Occluder } from './occlusion';
 import { theme } from './theme';
 import { mergeParts } from './vertexColors';
 
 export interface PropsView {
   group: THREE.Group;
+  /** Tall trees whose individual materials can fade when they hide the character. */
+  occluders: readonly Occluder[];
   update(deltaSeconds: number): void;
 }
 
@@ -77,13 +80,16 @@ export function createProps(
     }
   }
 
+  const occluders: Occluder[] = [];
   for (const kind of Object.keys(MODEL_BY_KIND) as PropKind[]) {
     const placements = byKind.get(kind);
     if (placements === undefined || placements.length === 0) {
       continue;
     }
     const model = assets.getModel(MODEL_BY_KIND[kind]);
-    if (kind === 'flower') {
+    if (kind === 'tree') {
+      addTrees(group, model, placements, time, occluders);
+    } else if (kind === 'flower') {
       addFlowers(group, model, placements, time);
     } else {
       const { geometry, material } = mergedModel(model);
@@ -98,6 +104,7 @@ export function createProps(
 
   return {
     group,
+    occluders,
     update(deltaSeconds: number): void {
       if (options.motion) {
         time.value += deltaSeconds;
@@ -138,6 +145,67 @@ function mergedModel(model: THREE.Object3D): {
     geometry: mergeParts(meshes.map((part) => part.geometry)),
     material: materialOf(meshes[0].mesh).clone(),
   };
+}
+
+/**
+ * Trees are separate meshes with cloned materials so the occluder fader can
+ * fade one tree without touching the rest. There are only a handful of them.
+ */
+function addTrees(
+  group: THREE.Group,
+  model: THREE.Object3D,
+  placements: readonly PropPlacement[],
+  time: { value: number },
+  occluders: Occluder[],
+): void {
+  const { geometry, material } = mergedModel(model);
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  if (box === null) {
+    throw new Error('Tree model has no bounds');
+  }
+  const centerX = (box.min.x + box.max.x) / 2;
+  const centerZ = (box.min.z + box.max.z) / 2;
+  const baseRadius = Math.hypot(
+    box.max.x - box.min.x,
+    box.max.z - box.min.z,
+  ) / 2;
+  const baseHeight = box.max.y;
+
+  placements.forEach((placement, index) => {
+    const treeMaterial = material.clone();
+    treeMaterial.transparent = true;
+    applySway(treeMaterial, time, SWAY_BY_KIND.tree);
+
+    const mesh = new THREE.Mesh(geometry, treeMaterial);
+    const world = cellToWorld(placement.cell);
+    mesh.position.set(
+      world.x + placement.offsetX,
+      0,
+      world.z + placement.offsetZ,
+    );
+    mesh.rotation.y = placement.rotation;
+    mesh.scale.setScalar(placement.scale);
+    mesh.castShadow = CASTS_SHADOW.tree;
+    mesh.receiveShadow = CASTS_SHADOW.tree;
+    mesh.name = `props-tree-${index}`;
+    group.add(mesh);
+
+    const cos = Math.cos(placement.rotation);
+    const sin = Math.sin(placement.rotation);
+    const offsetX = (centerX * cos + centerZ * sin) * placement.scale;
+    const offsetZ = (-centerX * sin + centerZ * cos) * placement.scale;
+    occluders.push({
+      blocker: {
+        id: `tree-${index}`,
+        x: mesh.position.x + offsetX,
+        z: mesh.position.z + offsetZ,
+        radius: baseRadius * placement.scale,
+        height: baseHeight * placement.scale,
+      },
+      material: treeMaterial,
+    });
+  });
 }
 
 /**

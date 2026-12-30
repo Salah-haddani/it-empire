@@ -1,5 +1,5 @@
 # T-022: Cinematic camera
-Status: Todo
+Status: Done
 Suggested model: DeepSeek Flash
 
 ## Goal
@@ -21,8 +21,8 @@ Free-fly camera.
 - Do not break saves or existing features.
 
 ## Acceptance criteria
-- [ ] No jitter at any frame rate
-- [ ] Reduced motion disables flyover
-- [ ] Works with mouse and touch
-- [ ] `npm run build` and `npm test` pass
+- [x] No jitter at any frame rate
+- [x] Reduced motion disables flyover
+- [x] Works with mouse and touch
+- [x] `npm run build` and `npm test` pass
 - [ ] Developer checked it on a phone and saved a screenshot in docs/screenshots/
