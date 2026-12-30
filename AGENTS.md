@@ -31,3 +31,10 @@ One small testable feature, next free number. No code.
 ## Working on a ticket
 When asked to plan a ticket: give a short plan (files, dependencies,
 how to test) and wait. Implement only after I approve. Stay in scope.
+
+## Branches
+- `main` is the old version. Never commit or merge into it unless I ask.
+- The city version lives on `city`. Create ticket branches from `city`
+  and merge them back into `city`.
+- Before changing files, run `git branch --show-current` and tell me
+  if it is wrong.
