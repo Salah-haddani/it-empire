@@ -13,7 +13,7 @@ export interface ModelEntry {
 }
 
 /** Bump when replacing files without changing their URLs. */
-export const MODEL_CACHE_VERSION = 1;
+export const MODEL_CACHE_VERSION = 2;
 
 export const MODEL_MANIFEST = {
   'adventurer.knight': {
@@ -21,6 +21,12 @@ export const MODEL_MANIFEST = {
     sidecars: [],
     rigged: true,
     fallback: { shape: 'capsule', color: 'techGlow' },
+  },
+  'nature.flower.a': {
+    url: '/models/flowers/flower_redA.glb',
+    sidecars: [],
+    rigged: false,
+    fallback: { shape: 'cone', color: 'grass' },
   },
   'nature.tree.a': {
     url: '/models/forest/Tree_1_A_Color1.gltf',

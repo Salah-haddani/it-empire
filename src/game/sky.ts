@@ -1,4 +1,5 @@
 import { WORLD_SIZE } from './grid';
+import { createSeededRandom } from './random';
 
 /** Where one cloud starts: below the island or around its sides. */
 export interface CloudPlacement {
@@ -30,21 +31,12 @@ const SIDE_Z_SPAN = 16;
 const SCALE_MIN = 0.9;
 const SCALE_MAX = 2.1;
 
-/** Tiny deterministic generator so layouts are stable and testable. */
-function createRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
-
 /** Deterministic cloud layout: even indexes beside the island, odd under it. */
 export function createCloudLayout(
   count = CLOUD_COUNT,
   seed = 7,
 ): CloudPlacement[] {
-  const random = createRandom(seed);
+  const random = createSeededRandom(seed);
   const placements: CloudPlacement[] = [];
   for (let i = 0; i < count; i++) {
     const side = i % 2 === 0;

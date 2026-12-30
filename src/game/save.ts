@@ -5,6 +5,7 @@ import {
   type BuildingKind,
 } from './buildings';
 import { createWallet, type Wallet } from './coins';
+import { isDecorationBlocked } from './decorations';
 import { cellKey, inBounds } from './grid';
 import type { Cell } from './grid';
 import { cellTypeAt, isBuildableType } from './mapData';
@@ -16,12 +17,14 @@ import {
 } from './skins';
 import { STATIONS, stationAtCell } from './stations';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 const LEGACY_WALLET_VERSION = 1;
 const LEGACY_BUILDINGS_VERSION = 2;
 const LEGACY_NAMES_VERSION = 3;
 /** Last version saved on the old square map, before the island (T-018). */
 const LEGACY_SKINS_VERSION = 4;
+/** Last version saved before island decorations (T-019). */
+const LEGACY_ISLAND_VERSION = 5;
 
 export interface SaveState {
   readonly wallet: Wallet;
@@ -84,7 +87,8 @@ function readCell(value: unknown): Cell | null {
   if (
     !inBounds(cell) ||
     !isBuildableType(cellTypeAt(cell)) ||
-    stationAtCell(cell) !== null
+    stationAtCell(cell) !== null ||
+    isDecorationBlocked(cell)
   ) {
     return null;
   }
@@ -249,12 +253,14 @@ export function decodeSave(raw: string): SaveState {
       : { wallet, buildings: [], skins: createSkinState() };
   }
 
-  // Saves from the old square map: buildings that are no longer on valid
-  // cells are removed and refunded at full price. Everything else is kept.
+  // Saves from the old square map and from before decorations: buildings
+  // that are no longer on valid cells are removed and refunded at full price.
+  // Everything else is kept.
   if (
     parsed.version === LEGACY_BUILDINGS_VERSION ||
     parsed.version === LEGACY_NAMES_VERSION ||
-    parsed.version === LEGACY_SKINS_VERSION
+    parsed.version === LEGACY_SKINS_VERSION ||
+    parsed.version === LEGACY_ISLAND_VERSION
   ) {
     const wallet = readWallet(parsed);
     const read = readBuildings(
@@ -263,7 +269,8 @@ export function decodeSave(raw: string): SaveState {
       true,
     );
     const skins =
-      parsed.version === LEGACY_SKINS_VERSION
+      parsed.version === LEGACY_SKINS_VERSION ||
+      parsed.version === LEGACY_ISLAND_VERSION
         ? readSkins(parsed.skins)
         : createSkinState();
     if (wallet === null || read === null || skins === null) {

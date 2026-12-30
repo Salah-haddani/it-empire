@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { IT_BOX_COST } from './buildings';
+import { DECORATION_LAYOUT } from './decorations';
 import { createSaveState, decodeSave, encodeSave, SAVE_VERSION } from './save';
 import { createSkinState } from './skins';
 
@@ -129,6 +131,33 @@ describe('save', () => {
         skins: DEFAULT_SKINS,
       });
     }
+  });
+
+  it('migrates version 5 saves from before decorations, refunding buildings on blocked cells', () => {
+    const blockedCell = DECORATION_LAYOUT.blockedCells[0];
+    const raw = JSON.stringify({
+      version: 5,
+      coins: 5,
+      rewardedStationIds: ['hardware'],
+      buildings: [
+        // Now under a tree: dropped and refunded.
+        { id: 'building-1', kind: 'box', cell: blockedCell, name: 'Shady' },
+        // Still open grass: kept as it is.
+        { id: 'building-2', kind: 'wall', cell: { col: 6, row: 8 } },
+      ],
+      skins: { ownedSkinIds: ['classic', 'sunset'], equippedSkinId: 'sunset' },
+    });
+    const migrated = decodeSave(raw);
+
+    expect(migrated).toEqual({
+      wallet: { coins: 5 + IT_BOX_COST, rewardedStationIds: ['hardware'] },
+      buildings: [
+        { id: 'building-2', kind: 'wall', cell: { col: 6, row: 8 } },
+      ],
+      skins: { ownedSkinIds: ['classic', 'sunset'], equippedSkinId: 'sunset' },
+    });
+    // Saved at the current version, so the refund never happens twice.
+    expect(decodeSave(encodeSave(migrated))).toEqual(migrated);
   });
 
   it('saves and restores an empty state', () => {

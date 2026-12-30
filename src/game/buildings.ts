@@ -1,6 +1,7 @@
 import type { Wallet } from './coins';
 import { cellKey, createGridMap, inBounds } from './grid';
 import type { Cell, GridMap } from './grid';
+import { DECORATION_LAYOUT, isDecorationBlocked } from './decorations';
 import { cellTypeAt, ISLAND_MAP, isBuildableType } from './mapData';
 import { stationAtCell } from './stations';
 
@@ -84,6 +85,10 @@ export function placementFailure(
   if (!isBuildableType(cellTypeAt(cell))) {
     return 'blocked';
   }
+  // Trees and waterfall pools own their cells like rocks do.
+  if (isDecorationBlocked(cell)) {
+    return 'blocked';
+  }
   if (stationAtCell(cell) !== null) {
     return 'station';
   }
@@ -155,9 +160,12 @@ export function placeBuilding(
   };
 }
 
-/** Returns the island map extended with all placed buildings. */
+/** Returns the walkable island map with decorations and buildings on it. */
 export function mapWithBuildings(buildings: readonly Building[]): GridMap {
-  const blockedCells: Cell[] = [...ISLAND_MAP.blockedCells];
+  const blockedCells: Cell[] = [
+    ...ISLAND_MAP.blockedCells,
+    ...DECORATION_LAYOUT.blockedCells,
+  ];
   const seen = new Set(blockedCells.map(cellKey));
 
   for (const building of buildings) {

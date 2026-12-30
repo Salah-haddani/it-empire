@@ -15,6 +15,7 @@ import {
   type Building,
 } from './buildings';
 import { isBlocked } from './grid';
+import { DECORATION_LAYOUT } from './decorations';
 import { decodeSave, encodeSave } from './save';
 import { createSkinState } from './skins';
 import {
@@ -213,6 +214,28 @@ describe('buildings on the map', () => {
     expect(state.target).toBeNull();
     expect(state.position.x).toBeCloseTo(-CHARACTER_RADIUS, 2);
     expect(state.position.z).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('decorated cells', () => {
+  it('refuses to build on trees and waterfall pools', () => {
+    for (const cell of DECORATION_LAYOUT.blockedCells) {
+      const result = placeBuilding(
+        [],
+        walletWith(100),
+        'box',
+        cell,
+        CHARACTER_CELL,
+      );
+      expect(result).toEqual({ ok: false, reason: 'blocked' });
+    }
+  });
+
+  it('blocks tree and waterfall cells for pathfinding', () => {
+    const map = mapWithBuildings([]);
+    for (const cell of DECORATION_LAYOUT.blockedCells) {
+      expect(isBlocked(map, cell)).toBe(true);
+    }
   });
 });
 

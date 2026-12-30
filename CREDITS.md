@@ -17,3 +17,11 @@ with thanks to the creator.
 - License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
 - Files used: `public/models/forest/` (`Tree_1_A_Color1`, `Rock_1_A_Color1`,
   `Bush_1_A_Color1`, `Grass_1_A_Color1` and `forest_texture.png`)
+
+## Kenney Nature Kit
+
+- Creator: Kenney (https://kenney.nl/)
+- Source: Kenney Nature Kit
+- License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+- Files used: `public/models/flowers/` (`flower_redA`; recolored in game to
+  match the palette)

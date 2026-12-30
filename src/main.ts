@@ -12,12 +12,17 @@ import { SPAWN_CELL } from './game/mapData';
 import { createRenderer, createScene, resizeRenderer } from './render/scene';
 import { createSkyDome } from './render/skyDome';
 import { createClouds } from './render/clouds';
+import { createIslandBody } from './render/islandBody';
 import { createWorld } from './render/world';
+import { createProps } from './render/props';
+import { createMiniIslands } from './render/miniIslands';
+import { createGridLines } from './render/gridLines';
 import { createCharacter } from './render/character';
 import { applyCamera, createCamera } from './render/camera';
 import { createTargetMarker } from './render/targetMarker';
 import { createStations } from './render/stations';
 import { createBuildingsView } from './render/buildings';
+import type { AssetLibrary } from './render/assets';
 import {
   onGroundPointer,
   type PickTarget,
@@ -55,19 +60,29 @@ if (!root) {
 }
 const container: HTMLDivElement = root;
 
-function startGame(): void {
+function startGame(assets: AssetLibrary): void {
+  const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = createScene();
   scene.add(createSkyDome());
   const renderer = createRenderer(container, loadQuality());
   const debugOverlay = createDebugOverlay(container);
   const camera = createCamera(window.innerWidth / window.innerHeight);
-  const world = createWorld();
+  scene.add(createIslandBody());
+  const world = createWorld({ motion });
   scene.add(world.group);
+  scene.add(world.water.group);
 
-  const clouds = createClouds({
-    motion: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  });
+  const clouds = createClouds({ motion });
   scene.add(clouds.mesh);
+
+  const props = createProps(assets, { motion });
+  scene.add(props.group);
+
+  const miniIslands = createMiniIslands({ motion });
+  scene.add(miniIslands.mesh);
+
+  const gridLines = createGridLines();
+  scene.add(gridLines);
 
   const character = createCharacter();
   scene.add(character.group);
@@ -103,6 +118,7 @@ function startGame(): void {
   const buildPanel = createBuildPanel(container, {
     onModeChange(active) {
       renameTargetId = null;
+      gridLines.visible = active;
       if (active) {
         state = clearTarget(state);
         marker.visible = false;
@@ -150,7 +166,7 @@ function startGame(): void {
 
   const PLACEMENT_MESSAGES: Record<PlacementFailure, string> = {
     'out-of-bounds': 'Cannot build outside the map.',
-    blocked: 'Cannot build on paths, bridges, water or rocks.',
+    blocked: 'Cannot build on paths, bridges, water, rocks or trees.',
     station: 'Cannot build on a station.',
     character: 'Cannot build on your character.',
     occupied: 'That cell already has a building.',
@@ -322,6 +338,9 @@ function startGame(): void {
     state = stepMovement(state, deltaSeconds, WALK_SPEED, map);
     cameraControls.update(deltaSeconds);
     clouds.update(deltaSeconds);
+    world.water.update(deltaSeconds);
+    props.update(deltaSeconds);
+    miniIslands.update(deltaSeconds);
 
     character.group.position.set(state.position.x, 0, state.position.z);
     character.group.rotation.y = Math.atan2(state.facing.x, state.facing.z);
@@ -370,7 +389,7 @@ async function boot(): Promise<void> {
     }
     launched = true;
     loadingScreen.hide();
-    startGame();
+    startGame(assets);
   }
 
   const loadingScreen = createLoadingScreen(container, {

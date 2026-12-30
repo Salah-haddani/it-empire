@@ -1,5 +1,5 @@
 # T-019: Terrain and environment
-Status: Todo
+Status: Done
 Suggested model: GLM-5.3
 
 ## Goal
@@ -25,8 +25,8 @@ Weather, animals.
 - Do not break saves or existing features.
 
 ## Acceptance criteria
-- [ ] No visible grid while walking
-- [ ] Under the draw call budget
-- [ ] Works with mouse and touch
-- [ ] `npm run build` and `npm test` pass
+- [x] No visible grid while walking
+- [x] Under the draw call budget
+- [x] Works with mouse and touch
+- [x] `npm run build` and `npm test` pass
 - [ ] Developer checked it on a phone and saved a screenshot in docs/screenshots/

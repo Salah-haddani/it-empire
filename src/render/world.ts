@@ -4,11 +4,14 @@ import type { Cell } from '../game/grid';
 import { cellsOfType } from '../game/mapData';
 import type { PickTarget } from '../input/groundPointer';
 import { theme } from './theme';
+import { createWaterView, type WaterView } from './water';
 
 export interface World {
   group: THREE.Group;
   /** Tile meshes with their cells, for pointer picking. */
   pickTargets: readonly PickTarget[];
+  /** Animated water tiles and the rim waterfalls. */
+  water: WaterView;
 }
 
 /** Void cells show the sky, so they are the only cell type without tiles. */
@@ -77,15 +80,13 @@ const TILE_STYLES: Record<TileType, TileStyle> = {
 function createTiles(
   type: TileType,
   cells: readonly Cell[],
+  material: THREE.Material,
 ): THREE.InstancedMesh {
   const style = TILE_STYLES[type];
   const mesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(CELL_SIZE, style.top - style.bottom, CELL_SIZE),
     // Instance colors carry the tile color, so the material stays white.
-    new THREE.MeshStandardMaterial({
-      color: theme.white,
-      roughness: style.roughness,
-    }),
+    material,
     cells.length,
   );
   mesh.name = `tiles-${type}`;
@@ -113,17 +114,28 @@ function createTiles(
   return mesh;
 }
 
-/** The island as flat colored tiles: one instanced mesh per cell type. */
-export function createWorld(): World {
+/**
+ * The island as flat colored tiles: one instanced mesh per cell type. Water
+ * tiles share the animated water material; the rest stay plain.
+ */
+export function createWorld(options: { motion: boolean }): World {
   const group = new THREE.Group();
   const pickTargets: PickTarget[] = [];
+  const water = createWaterView(options);
 
   for (const type of TILE_TYPES) {
     const cells = cellsOfType(type);
-    const mesh = createTiles(type, cells);
+    const material =
+      type === 'water'
+        ? water.tileMaterial
+        : new THREE.MeshStandardMaterial({
+            color: theme.white,
+            roughness: TILE_STYLES[type].roughness,
+          });
+    const mesh = createTiles(type, cells, material);
     group.add(mesh);
     pickTargets.push({ object: mesh, cells });
   }
 
-  return { group, pickTargets };
+  return { group, pickTargets, water };
 }
