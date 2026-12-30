@@ -1,5 +1,5 @@
 # T-025: Game HUD and panels
-Status: Todo
+Status: Done
 Suggested model: GLM-5.3
 
 ## Goal
@@ -25,8 +25,8 @@ UI framework.
 - Do not break saves or existing features.
 
 ## Acceptance criteria
-- [ ] Usable at 360 px width
-- [ ] Opening any panel closes the others (test)
-- [ ] Works with mouse and touch
-- [ ] `npm run build` and `npm test` pass
+- [x] Usable at 360 px width
+- [x] Opening any panel closes the others (test)
+- [x] Works with mouse and touch
+- [x] `npm run build` and `npm test` pass
 - [ ] Developer checked it on a phone and saved a screenshot in docs/screenshots/

@@ -35,7 +35,7 @@ import {
   type PickTarget,
 } from './input/groundPointer';
 import { createCameraControls } from './input/cameraControls';
-import { createCameraState } from './game/camera';
+import { createCameraState, type CameraState } from './game/camera';
 import {
   cameraRigPose,
   createCameraRig,
@@ -72,11 +72,22 @@ import {
   tapPlacementPreview,
   type PlacementPreviewState,
 } from './game/placementPreview';
+import {
+  closePanels,
+  createPanelsState,
+  isPanelOpen,
+  togglePanel,
+  type PanelsState,
+} from './game/panels';
+import { isOverviewCamera, overviewFrom } from './game/mapView';
 import { buySkin, equipSkin, skinById } from './game/skins';
 import { createInfoCard } from './ui/infoCard';
 import { createCoinCounter } from './ui/coinCounter';
 import { createBuildPanel } from './ui/buildPanel';
 import { createShopPanel } from './ui/shopPanel';
+import { createDock } from './ui/dock';
+import { createSettingsPanel } from './ui/settingsPanel';
+import { createSkinPreviews } from './render/skinPreviews';
 import { loadSave, saveSave } from './storage/localSave';
 import { loadQuality } from './storage/quality';
 import { createDebugOverlay } from './ui/debugOverlay';
@@ -164,7 +175,7 @@ function startGame(assets: AssetLibrary): void {
     }
   }
 
-  const coinCounter = createCoinCounter(container);
+  const coinCounter = createCoinCounter(container, { motion });
   coinCounter.setCoins(wallet.coins);
 
   const spawn = cellToWorld(SPAWN_CELL);
@@ -196,15 +207,6 @@ function startGame(assets: AssetLibrary): void {
   );
 
   const buildPanel = createBuildPanel(container, {
-    onModeChange(active) {
-      renameTargetId = null;
-      gridLines.visible = active;
-      clearPlacementPreview();
-      if (active) {
-        state = clearTarget(state);
-        marker.clear();
-      }
-    },
     onKindChange() {
       if (placementPreview.cell !== null) {
         applyPlacementPreview(placementPreview, true);
@@ -274,7 +276,7 @@ function startGame(assets: AssetLibrary): void {
     const cell = next.cell;
     if (
       cell === null ||
-      !buildPanel.isActive() ||
+      panels.openPanel !== 'build' ||
       buildPanel.isRenameMode()
     ) {
       buildingsView.setGhost(null, null, true);
@@ -378,13 +380,7 @@ function startGame(assets: AssetLibrary): void {
   } as const;
 
   const shopPanel = createShopPanel(container, {
-    onOpenChange(open) {
-      if (open) {
-        buildPanel.setActive(false);
-        state = clearTarget(state);
-        marker.clear();
-      }
-    },
+    previews: createSkinPreviews(assets),
     onBuy(skinId) {
       const result = buySkin(skins, wallet, skinId);
       if (!result.ok) {
@@ -424,13 +420,72 @@ function startGame(assets: AssetLibrary): void {
   );
   const movementKeys = createMovementKeys();
 
+  const settingsPanel = createSettingsPanel(container);
+
+  let panels: PanelsState = createPanelsState();
+  let cameraBeforeOverview: CameraState | null = null;
+
+  const dock = createDock(container, {
+    onSelect(panel) {
+      applyPanels(togglePanel(panels, panel));
+    },
+  });
+
+  // One place keeps the dock, every panel and the map view in step: the
+  // panels state is the single source of truth for what is open.
+  function applyPanels(next: PanelsState, restoreCamera = true): void {
+    if (next === panels) {
+      return;
+    }
+    const previous = panels;
+    panels = next;
+    dock.setActive(panels.openPanel);
+    buildPanel.setOpen(isPanelOpen(panels, 'build'));
+    shopPanel.setOpen(isPanelOpen(panels, 'shop'));
+    settingsPanel.setOpen(isPanelOpen(panels, 'settings'));
+
+    if (isPanelOpen(panels, 'build') !== isPanelOpen(previous, 'build')) {
+      renameTargetId = null;
+      gridLines.visible = isPanelOpen(panels, 'build');
+      clearPlacementPreview();
+    }
+    // Panels that cover play stop the walk; the map view is only a camera.
+    if (panels.openPanel !== null && panels.openPanel !== 'map') {
+      state = clearTarget(state);
+      marker.clear();
+    }
+
+    if (isPanelOpen(panels, 'map') !== isPanelOpen(previous, 'map')) {
+      if (isPanelOpen(panels, 'map')) {
+        cameraBeforeOverview = cameraControls.getState();
+        cameraControls.setState(overviewFrom(cameraBeforeOverview));
+      } else if (restoreCamera && cameraBeforeOverview !== null) {
+        cameraControls.setState(cameraBeforeOverview);
+      }
+    }
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || panels.openPanel === null) {
+      return;
+    }
+    const closed = panels.openPanel;
+    applyPanels(closePanels(panels));
+    dock.focusPanel(closed);
+  });
+
   onGroundPointer(renderer.domElement, camera, pickTargets, {
     onGround(hit) {
-      if (shopPanel.isOpen()) {
+      const openPanel = panels.openPanel;
+      if (openPanel === 'shop' || openPanel === 'settings') {
         return;
       }
+      if (openPanel === 'map') {
+        // Tapping the world leaves the overview and walks there.
+        applyPanels(closePanels(panels));
+      }
       const { point, cell, pointerType } = hit;
-      if (buildPanel.isActive()) {
+      if (isPanelOpen(panels, 'build')) {
         const existing = buildingAtCell(buildings, cell);
         if (buildPanel.isRenameMode()) {
           clearPlacementPreview();
@@ -504,17 +559,13 @@ function startGame(assets: AssetLibrary): void {
         if (placementPreview.source === 'hover') {
           placementPreview = NO_PLACEMENT_PREVIEW;
           buildingsView.setGhost(null, null, true);
-          if (buildPanel.isActive() && !buildPanel.isRenameMode()) {
+          if (panels.openPanel === 'build' && !buildPanel.isRenameMode()) {
             buildPanel.setMessage('');
           }
         }
         return;
       }
-      if (
-        !buildPanel.isActive() ||
-        buildPanel.isRenameMode() ||
-        shopPanel.isOpen()
-      ) {
+      if (panels.openPanel !== 'build' || buildPanel.isRenameMode()) {
         return;
       }
       applyPlacementPreview(hoverPlacementPreview(hit.cell), true);
@@ -533,8 +584,7 @@ function startGame(assets: AssetLibrary): void {
     intro = stepIntro(intro, deltaSeconds);
     const introActive = isIntroActive(intro);
 
-    const uiBlocked =
-      buildPanel.isActive() || shopPanel.isOpen() || introActive;
+    const uiBlocked = panels.openPanel !== null || introActive;
     const keyDirection = uiBlocked
       ? null
       : movementKeys.direction(rig.orbit.yaw);
@@ -576,6 +626,13 @@ function startGame(assets: AssetLibrary): void {
     if (!introActive) {
       cameraControls.update(deltaSeconds);
     }
+    if (
+      isPanelOpen(panels, 'map') &&
+      !isOverviewCamera(cameraControls.getState())
+    ) {
+      // The player grabbed the camera; hand control back without snapping.
+      applyPanels(closePanels(panels), false);
+    }
     clouds.update(deltaSeconds);
     world.water.update(deltaSeconds);
     props.update(deltaSeconds);
@@ -599,11 +656,11 @@ function startGame(assets: AssetLibrary): void {
       state.position,
       state.target !== null && !keyDriving && !keyBraking,
     );
+    coinCounter.update(deltaSeconds);
 
     const reachedStation =
       state.target === null &&
-      !buildPanel.isActive() &&
-      !shopPanel.isOpen() &&
+      panels.openPanel === null &&
       !introActive
         ? findStationAt(state.position, STATIONS)
         : null;

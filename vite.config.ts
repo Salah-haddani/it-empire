@@ -19,6 +19,7 @@ const PUBLIC_FILES = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/fonts/Fredoka.ttf',
   ...MODEL_FILES,
 ];
 

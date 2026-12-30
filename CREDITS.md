@@ -1,7 +1,8 @@
 # Asset credits
 
 All 3D assets are CC0 (public domain). Credit is not required, but given here
-with thanks to the creator.
+with thanks to the creator. Fonts are SIL OFL; see the license file for the
+terms that apply to them.
 
 ## KayKit Adventurers Character Pack 2.0
 
@@ -44,3 +45,10 @@ with thanks to the creator.
 - License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
 - Files used: `public/models/stations/` (`satelliteDish_detailed` for the
   Networks antenna)
+
+## Fredoka
+
+- Creator: The Fredoka project authors
+- Source: Google Fonts (https://fonts.google.com/specimen/Fredoka)
+- License: SIL Open Font License 1.1 (local copy: `public/fonts/OFL.txt`)
+- Files used: `public/fonts/Fredoka.ttf` (the whole UI)

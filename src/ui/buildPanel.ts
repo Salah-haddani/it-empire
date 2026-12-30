@@ -4,7 +4,6 @@ import {
 } from '../game/buildings';
 
 export interface BuildPanelOptions {
-  onModeChange?: (active: boolean) => void;
   onKindChange?: (kind: BuildingKind) => void;
   onRenameModeChange?: (active: boolean) => void;
   onSaveName?: (name: string) => void;
@@ -12,8 +11,7 @@ export interface BuildPanelOptions {
 }
 
 export interface BuildPanel {
-  isActive(): boolean;
-  setActive(active: boolean): void;
+  setOpen(open: boolean): void;
   isRenameMode(): boolean;
   getKind(): BuildingKind;
   setMessage(message: string): void;
@@ -22,34 +20,37 @@ export interface BuildPanel {
 }
 
 const KIND_BUTTONS: readonly { kind: BuildingKind; label: string }[] = [
-  { kind: 'box', label: `IT box (${BUILDING_COSTS.box} coins)` },
-  { kind: 'wall', label: `Wall (${BUILDING_COSTS.wall} coins)` },
+  { kind: 'box', label: 'IT box' },
+  { kind: 'wall', label: 'Wall' },
 ];
 
-/** Plain DOM build-mode controls: toggle, kind choice, rename and status. */
+/** Build controls: kind choice, rename mode and status message. */
 export function createBuildPanel(
   container: HTMLElement,
   options: BuildPanelOptions = {},
 ): BuildPanel {
   const panel = document.createElement('div');
-  panel.className = 'build-panel';
+  panel.className = 'panel build-panel';
   panel.setAttribute('role', 'group');
   panel.setAttribute('aria-label', 'Build controls');
+  panel.hidden = true;
 
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'build-toggle';
-  toggle.textContent = 'Build';
-  toggle.setAttribute('aria-pressed', 'false');
+  const title = document.createElement('h2');
+  title.className = 'panel-title';
+  title.textContent = 'Build';
 
   const kinds = document.createElement('div');
   kinds.className = 'build-options';
-  kinds.hidden = true;
 
-  let active = false;
+  let open = false;
   let renameMode = false;
   let selectedKind: BuildingKind = 'box';
   const kindButtons = new Map<BuildingKind, HTMLButtonElement>();
+
+  const message = document.createElement('p');
+  message.className = 'build-message';
+  message.setAttribute('role', 'status');
+  message.setAttribute('aria-live', 'polite');
 
   function setMessage(text: string): void {
     message.textContent = text;
@@ -91,11 +92,27 @@ export function createBuildPanel(
     options.onKindChange?.(selectedKind);
   }
 
+  function saveName(): void {
+    if (renameEditor.hidden) {
+      return;
+    }
+    options.onSaveName?.(nameInput.value);
+  }
+
   for (const { kind, label } of KIND_BUTTONS) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'build-kind';
-    button.textContent = label;
+    const name = document.createElement('span');
+    name.textContent = label;
+    const cost = document.createElement('span');
+    cost.className = 'cost-chip';
+    cost.textContent = String(BUILDING_COSTS[kind]);
+    button.append(name, cost);
+    button.setAttribute(
+      'aria-label',
+      `${label}, costs ${BUILDING_COSTS[kind]} coins`,
+    );
     button.setAttribute('aria-pressed', String(kind === selectedKind));
     button.classList.toggle('selected', kind === selectedKind);
     button.addEventListener('click', () => selectKind(kind));
@@ -126,6 +143,13 @@ export function createBuildPanel(
   nameInput.className = 'rename-input';
   nameInput.setAttribute('aria-label', 'Building name');
   nameInput.setAttribute('autocomplete', 'off');
+  nameInput.setAttribute('enterkeyhint', 'done');
+  nameInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      saveName();
+    }
+  });
 
   const renameActions = document.createElement('div');
   renameActions.className = 'rename-actions';
@@ -134,12 +158,7 @@ export function createBuildPanel(
   saveButton.type = 'button';
   saveButton.className = 'rename-action';
   saveButton.textContent = 'Save';
-  saveButton.addEventListener('click', () => {
-    if (renameEditor.hidden) {
-      return;
-    }
-    options.onSaveName?.(nameInput.value);
-  });
+  saveButton.addEventListener('click', saveName);
 
   const cancelButton = document.createElement('button');
   cancelButton.type = 'button';
@@ -153,38 +172,23 @@ export function createBuildPanel(
   renameActions.append(saveButton, cancelButton);
   renameEditor.append(renameHeading, nameInput, renameActions);
 
-  const message = document.createElement('p');
-  message.className = 'build-message';
-  message.setAttribute('role', 'status');
-  message.setAttribute('aria-live', 'polite');
-
-  function setActive(next: boolean): void {
-    if (active === next) {
+  function setOpen(next: boolean): void {
+    if (open === next) {
       return;
     }
-    active = next;
-    toggle.textContent = active ? 'Done' : 'Build';
-    toggle.setAttribute('aria-pressed', String(active));
-    kinds.hidden = !active;
-    if (!active) {
+    open = next;
+    panel.hidden = !open;
+    if (!open) {
       setRenameMode(false);
     }
     setMessage('');
-    options.onModeChange?.(active);
   }
 
-  toggle.addEventListener('click', () => {
-    setActive(!active);
-  });
-
-  panel.append(toggle, kinds, renameEditor, message);
+  panel.append(title, kinds, message, renameEditor);
   container.append(panel);
 
   return {
-    isActive(): boolean {
-      return active;
-    },
-    setActive,
+    setOpen,
     isRenameMode(): boolean {
       return renameMode;
     },
@@ -193,7 +197,7 @@ export function createBuildPanel(
     },
     setMessage,
     selectBuilding(label: string, currentName: string): void {
-      renameHeading.textContent = `Rename ${label}`;
+      renameHeading.textContent = `Name ${label}`;
       nameInput.placeholder = label;
       nameInput.value = currentName;
       renameEditor.hidden = false;

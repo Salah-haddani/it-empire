@@ -12,6 +12,8 @@ const MAX_STEP_DELTA = 0.1;
 
 export interface CameraControls {
   getState(): CameraState;
+  /** Replaces the orbit state, e.g. when the map overview opens. */
+  setState(next: CameraState): void;
   /** Applies held-key rotation for this frame. */
   update(deltaSeconds: number): void;
 }
@@ -168,6 +170,9 @@ export function createCameraControls(
 
   return {
     getState: () => state,
+    setState(next: CameraState): void {
+      state = { ...next };
+    },
     update(deltaSeconds: number): void {
       const dt = Math.min(Math.max(deltaSeconds, 0), MAX_STEP_DELTA);
       if (dt === 0) {
