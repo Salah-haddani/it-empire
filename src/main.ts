@@ -9,7 +9,7 @@ import {
   stepMovement,
   WALK_SPEED,
 } from './game/movement';
-import { cellToWorld, isBlocked, worldToCell } from './game/grid';
+import { cellToWorld, isBlocked, worldToCell, type Cell } from './game/grid';
 import { findPath, smoothPath } from './game/pathfinding';
 import { facingAngle, TURN_SPEED, turnAngle } from './game/turning';
 import { createMovementKeys } from './input/movementKeys';
@@ -59,11 +59,19 @@ import {
   mapWithBuildings,
   MAX_BUILDING_NAME_LENGTH,
   placeBuilding,
+  previewFailure,
   refundForKind,
   removeBuilding,
   renameBuilding,
+  type Building,
   type PlacementFailure,
 } from './game/buildings';
+import {
+  hoverPlacementPreview,
+  NO_PLACEMENT_PREVIEW,
+  tapPlacementPreview,
+  type PlacementPreviewState,
+} from './game/placementPreview';
 import { buySkin, equipSkin, skinById } from './game/skins';
 import { createInfoCard } from './ui/infoCard';
 import { createCoinCounter } from './ui/coinCounter';
@@ -131,7 +139,15 @@ function startGame(assets: AssetLibrary): void {
   });
   scene.add(stations.group);
 
-  const buildingsView = createBuildingsView();
+  const pickTargets: PickTarget[] = [...world.pickTargets];
+  for (const target of stations.pickTargets) {
+    pickTargets.push(target);
+  }
+  const buildingsView = createBuildingsView({
+    motion,
+    pickTargets,
+    onDust: (position, amount) => dust.burst(position, amount),
+  });
   scene.add(buildingsView.group);
   const occlusion = createOcclusionFader();
   for (const occluder of props.occluders) {
@@ -140,12 +156,8 @@ function startGame(assets: AssetLibrary): void {
   for (const occluder of stations.occluders) {
     occlusion.add(occluder);
   }
-  const pickTargets: PickTarget[] = [...world.pickTargets];
-  for (const target of stations.pickTargets) {
-    pickTargets.push(target);
-  }
   for (const building of buildings) {
-    pickTargets.push({ object: buildingsView.add(building) });
+    buildingsView.add(building);
     const occluder = buildingsView.occluder(building.id);
     if (occluder !== null) {
       occlusion.add(occluder);
@@ -159,6 +171,7 @@ function startGame(assets: AssetLibrary): void {
   let state = createMovement(spawn.x, spawn.z);
   let visitStationId: string | null = null;
   let renameTargetId: string | null = null;
+  let placementPreview: PlacementPreviewState = NO_PLACEMENT_PREVIEW;
   let keyDriving = false;
   let keyBraking = false;
   let characterAngle = facingAngle(state.facing);
@@ -186,13 +199,20 @@ function startGame(assets: AssetLibrary): void {
     onModeChange(active) {
       renameTargetId = null;
       gridLines.visible = active;
+      clearPlacementPreview();
       if (active) {
         state = clearTarget(state);
         marker.clear();
       }
     },
+    onKindChange() {
+      if (placementPreview.cell !== null) {
+        applyPlacementPreview(placementPreview, true);
+      }
+    },
     onRenameModeChange(active) {
       renameTargetId = null;
+      clearPlacementPreview();
       if (active) {
         state = clearTarget(state);
         marker.clear();
@@ -220,6 +240,7 @@ function startGame(assets: AssetLibrary): void {
       }
 
       buildings = result.buildings;
+      buildingsView.rename(result.building.id, result.building.name);
       saveSave({ wallet, buildings, skins });
       renameTargetId = null;
       buildPanel.clearSelection();
@@ -239,6 +260,99 @@ function startGame(assets: AssetLibrary): void {
     occupied: 'That cell already has a building.',
     'not-enough-coins': 'Not enough coins.',
   };
+
+  function clearPlacementPreview(): void {
+    placementPreview = NO_PLACEMENT_PREVIEW;
+    buildingsView.setGhost(null, null, true);
+  }
+
+  function applyPlacementPreview(
+    next: PlacementPreviewState,
+    showMessage: boolean,
+  ): void {
+    placementPreview = next;
+    const cell = next.cell;
+    if (
+      cell === null ||
+      !buildPanel.isActive() ||
+      buildPanel.isRenameMode()
+    ) {
+      buildingsView.setGhost(null, null, true);
+      return;
+    }
+    const failure = previewFailure(
+      buildings,
+      wallet,
+      buildPanel.getKind(),
+      cell,
+      worldToCell(state.position),
+    );
+    // An existing building already shows what is on the cell; a red copy on
+    // top of it would just tint the real model.
+    if (failure === 'occupied') {
+      buildingsView.setGhost(null, null, true);
+    } else {
+      buildingsView.setGhost(
+        buildPanel.getKind(),
+        cell,
+        failure === null,
+      );
+    }
+    if (showMessage) {
+      buildPanel.setMessage(
+        failure === null ? '' : PLACEMENT_MESSAGES[failure],
+      );
+    }
+  }
+
+  function removeBuildingAt(existing: Building): boolean {
+    const result = removeBuilding(buildings, wallet, existing.id);
+    if (!result.ok) {
+      buildPanel.setMessage('That building is already gone.');
+      return false;
+    }
+    buildings = result.buildings;
+    wallet = result.wallet;
+    map = mapWithBuildings(buildings);
+    occlusion.remove(`building-${existing.id}`);
+    buildingsView.remove(existing.id, { animate: true });
+    coinCounter.setCoins(wallet.coins);
+    saveSave({ wallet, buildings, skins });
+    state = clearTarget(state);
+    marker.clear();
+    buildPanel.setMessage(
+      `Removed ${buildingLabel(existing)} (+${refundForKind(existing.kind)} coins).`,
+    );
+    return true;
+  }
+
+  function placeBuildingAt(cell: Cell): boolean {
+    const result = placeBuilding(
+      buildings,
+      wallet,
+      buildPanel.getKind(),
+      cell,
+      worldToCell(state.position),
+    );
+    if (!result.ok) {
+      buildPanel.setMessage(PLACEMENT_MESSAGES[result.reason]);
+      return false;
+    }
+    buildings = result.buildings;
+    wallet = result.wallet;
+    map = mapWithBuildings(buildings);
+    buildingsView.add(result.building, { animate: true });
+    const occluder = buildingsView.occluder(result.building.id);
+    if (occluder !== null) {
+      occlusion.add(occluder);
+    }
+    coinCounter.setCoins(wallet.coins);
+    saveSave({ wallet, buildings, skins });
+    state = clearTarget(state);
+    marker.clear();
+    buildPanel.setMessage('');
+    return true;
+  }
 
   const infoCard = createInfoCard(container, {
     onOpenChange(open) {
@@ -310,100 +424,101 @@ function startGame(assets: AssetLibrary): void {
   );
   const movementKeys = createMovementKeys();
 
-  onGroundPointer(renderer.domElement, camera, pickTargets, (point, cell) => {
-    if (shopPanel.isOpen()) {
-      return;
-    }
-    if (buildPanel.isActive()) {
-      const existing = buildingAtCell(buildings, cell);
-      if (buildPanel.isRenameMode()) {
-        if (existing === null) {
-          return;
-        }
-        renameTargetId = existing.id;
-        buildPanel.selectBuilding(
-          buildingLabel(existing),
-          existing.name ?? '',
-        );
+  onGroundPointer(renderer.domElement, camera, pickTargets, {
+    onGround(hit) {
+      if (shopPanel.isOpen()) {
         return;
       }
-      if (existing !== null) {
-        const result = removeBuilding(buildings, wallet, existing.id);
-        if (!result.ok) {
-          buildPanel.setMessage('That building is already gone.');
+      const { point, cell, pointerType } = hit;
+      if (buildPanel.isActive()) {
+        const existing = buildingAtCell(buildings, cell);
+        if (buildPanel.isRenameMode()) {
+          clearPlacementPreview();
+          if (existing === null) {
+            return;
+          }
+          renameTargetId = existing.id;
+          buildPanel.selectBuilding(
+            buildingLabel(existing),
+            existing.name ?? '',
+          );
           return;
         }
 
-        buildings = result.buildings;
-        wallet = result.wallet;
-        map = mapWithBuildings(buildings);
-        occlusion.remove(`building-${existing.id}`);
-        const mesh = buildingsView.remove(existing.id);
-        if (mesh !== null) {
-          const index = pickTargets.findIndex(
-            (target) => target.object === mesh,
-          );
-          if (index !== -1) {
-            pickTargets.splice(index, 1);
+        if (pointerType === 'mouse') {
+          applyPlacementPreview(hoverPlacementPreview(cell), false);
+          if (existing !== null) {
+            removeBuildingAt(existing);
+          } else {
+            placeBuildingAt(cell);
           }
+          applyPlacementPreview(placementPreview, false);
+          return;
         }
-        coinCounter.setCoins(wallet.coins);
-        saveSave({ wallet, buildings, skins });
+
+        const tap = tapPlacementPreview(placementPreview, cell);
+        if (!tap.confirm) {
+          applyPlacementPreview(tap.state, true);
+          return;
+        }
+        placementPreview = tap.state;
+        if (existing !== null) {
+          if (removeBuildingAt(existing)) {
+            clearPlacementPreview();
+          } else {
+            applyPlacementPreview(placementPreview, false);
+          }
+          return;
+        }
+        if (placeBuildingAt(cell)) {
+          clearPlacementPreview();
+        } else {
+          applyPlacementPreview(placementPreview, false);
+        }
+        return;
+      }
+
+      // Water, rock, void and buildings are all blocked on the walk map.
+      if (isBlocked(map, cell)) {
+        return;
+      }
+      const station = stationAtCell(cell);
+      const target = station ? cellToWorld(station.cell) : point;
+      const path = findPath(map, worldToCell(state.position), cell);
+      if (!path) {
         state = clearTarget(state);
         marker.clear();
-        buildPanel.setMessage(
-          `Removed ${buildingLabel(existing)} (+${refundForKind(existing.kind)} coins).`,
-        );
         return;
       }
+      const route = smoothPath(map, path);
+      const waypoints = route
+        .slice(1)
+        .map((pathCell) => cellToWorld(pathCell));
+      state = setPath(state, target, waypoints);
+      marker.setPath(target, waypoints);
+      keyBraking = false;
+    },
 
-      const result = placeBuilding(
-        buildings,
-        wallet,
-        buildPanel.getKind(),
-        cell,
-        worldToCell(state.position),
-      );
-      if (!result.ok) {
-        buildPanel.setMessage(PLACEMENT_MESSAGES[result.reason]);
+    onHover(hit) {
+      if (hit === null) {
+        if (placementPreview.source === 'hover') {
+          placementPreview = NO_PLACEMENT_PREVIEW;
+          buildingsView.setGhost(null, null, true);
+          if (buildPanel.isActive() && !buildPanel.isRenameMode()) {
+            buildPanel.setMessage('');
+          }
+        }
         return;
       }
-
-      buildings = result.buildings;
-      wallet = result.wallet;
-      map = mapWithBuildings(buildings);
-      pickTargets.push({ object: buildingsView.add(result.building) });
-      const occluder = buildingsView.occluder(result.building.id);
-      if (occluder !== null) {
-        occlusion.add(occluder);
+      if (
+        !buildPanel.isActive() ||
+        buildPanel.isRenameMode() ||
+        shopPanel.isOpen()
+      ) {
+        return;
       }
-      coinCounter.setCoins(wallet.coins);
-      saveSave({ wallet, buildings, skins });
-      state = clearTarget(state);
-      marker.clear();
-      buildPanel.setMessage('');
-      return;
-    }
-
-    // Water, rock, void and buildings are all blocked on the walk map.
-    if (isBlocked(map, cell)) {
-      return;
-    }
-    const station = stationAtCell(cell);
-    const target = station ? cellToWorld(station.cell) : point;
-    const path = findPath(map, worldToCell(state.position), cell);
-    if (!path) {
-      state = clearTarget(state);
-      marker.clear();
-      return;
-    }
-    const route = smoothPath(map, path);
-    const waypoints = route
-      .slice(1)
-      .map((pathCell) => cellToWorld(pathCell));
-    state = setPath(state, target, waypoints);
-    marker.setPath(target, waypoints);
-    keyBraking = false;
+      applyPlacementPreview(hoverPlacementPreview(hit.cell), true);
+    },
   });
 
   window.addEventListener('resize', () => resizeRenderer(renderer, camera));
@@ -466,6 +581,7 @@ function startGame(assets: AssetLibrary): void {
     props.update(deltaSeconds);
     miniIslands.update(deltaSeconds);
     stations.update(deltaSeconds, elapsed);
+    buildingsView.update(deltaSeconds, elapsed);
 
     character.group.position.set(state.position.x, 0, state.position.z);
     const targetAngle = facingAngle(state.facing);

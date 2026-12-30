@@ -13,6 +13,8 @@ const EPSILON = 0.001;
 export interface Occluder {
   readonly blocker: ViewBlocker;
   readonly material: Material;
+  /** Optional extra materials that fade together with the main one. */
+  readonly extraMaterials?: readonly Material[];
 }
 
 interface Entry {
@@ -33,10 +35,15 @@ export function createOcclusionFader(): OcclusionFader {
 
   function apply(entry: Entry): void {
     const opacity = 1 - (1 - OCCLUDED_OPACITY) * entry.hidden;
-    const material = entry.occluder.material;
-    material.transparent = true;
-    material.opacity = opacity;
-    material.depthWrite = entry.hidden < 0.05;
+    const materials = [
+      entry.occluder.material,
+      ...(entry.occluder.extraMaterials ?? []),
+    ];
+    for (const material of materials) {
+      material.transparent = true;
+      material.opacity = opacity;
+      material.depthWrite = entry.hidden < 0.05;
+    }
   }
 
   return {

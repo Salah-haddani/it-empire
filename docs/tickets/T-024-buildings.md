@@ -1,5 +1,5 @@
 # T-024: Beautiful building
-Status: Todo
+Status: Done
 Suggested model: DeepSeek Flash
 
 ## Goal
@@ -21,8 +21,8 @@ New building types or prices.
 - Do not break saves or existing features.
 
 ## Acceptance criteria
-- [ ] Invalid reasons are shown
-- [ ] Old saved buildings render with the new models
-- [ ] Works with mouse and touch
-- [ ] `npm run build` and `npm test` pass
+- [x] Invalid reasons are shown
+- [x] Old saved buildings render with the new models
+- [x] Works with mouse and touch
+- [x] `npm run build` and `npm test` pass
 - [ ] Developer checked it on a phone and saved a screenshot in docs/screenshots/

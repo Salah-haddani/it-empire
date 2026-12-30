@@ -8,6 +8,7 @@ import {
   mapWithBuildings,
   MAX_BUILDING_NAME_LENGTH,
   placeBuilding,
+  previewFailure,
   refundForKind,
   removeBuilding,
   renameBuilding,
@@ -182,6 +183,53 @@ describe('placeBuilding', () => {
   it('uses the configured costs', () => {
     expect(BUILDING_COSTS.box).toBe(IT_BOX_COST);
     expect(BUILDING_COSTS.wall).toBe(WALL_COST);
+  });
+});
+
+describe('previewFailure', () => {
+  it('returns the same placement failures as placeBuilding', () => {
+    const buildings: Building[] = [
+      { id: 'building-1', kind: 'box', cell: { col: 4, row: 9 } },
+    ];
+    expect(
+      previewFailure(
+        buildings,
+        walletWith(100),
+        'wall',
+        { col: 4, row: 9 },
+        CHARACTER_CELL,
+      ),
+    ).toBe('occupied');
+    expect(
+      previewFailure(
+        buildings,
+        walletWith(100),
+        'box',
+        { col: 4, row: 10 },
+        CHARACTER_CELL,
+      ),
+    ).toBe('blocked');
+    expect(
+      previewFailure(
+        buildings,
+        walletWith(100),
+        'box',
+        CHARACTER_CELL,
+        CHARACTER_CELL,
+      ),
+    ).toBe('character');
+  });
+
+  it('reports not-enough-coins based on the selected kind', () => {
+    expect(
+      previewFailure([], walletWith(WALL_COST), 'box', { col: 6, row: 8 }, CHARACTER_CELL),
+    ).toBe('not-enough-coins');
+    expect(
+      previewFailure([], walletWith(IT_BOX_COST), 'box', { col: 6, row: 8 }, CHARACTER_CELL),
+    ).toBeNull();
+    expect(
+      previewFailure([], walletWith(WALL_COST), 'wall', { col: 6, row: 8 }, CHARACTER_CELL),
+    ).toBeNull();
   });
 });
 

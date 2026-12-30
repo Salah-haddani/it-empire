@@ -5,6 +5,7 @@ import {
 
 export interface BuildPanelOptions {
   onModeChange?: (active: boolean) => void;
+  onKindChange?: (kind: BuildingKind) => void;
   onRenameModeChange?: (active: boolean) => void;
   onSaveName?: (name: string) => void;
   onCancelRename?: () => void;
@@ -87,6 +88,7 @@ export function createBuildPanel(
     }
     setRenameMode(false);
     setMessage('');
+    options.onKindChange?.(selectedKind);
   }
 
   for (const { kind, label } of KIND_BUTTONS) {

@@ -109,6 +109,27 @@ export function canPlaceBuilding(
   return placementFailure(buildings, cell, characterCell) === null;
 }
 
+/**
+ * Everything that decides whether a placement preview is valid: cell rules
+ * plus whether the wallet can pay for this kind.
+ */
+export function previewFailure(
+  buildings: readonly Building[],
+  wallet: Wallet,
+  kind: BuildingKind,
+  cell: Cell,
+  characterCell: Cell,
+): PlacementFailure | null {
+  const failure = placementFailure(buildings, cell, characterCell);
+  if (failure !== null) {
+    return failure;
+  }
+  if (wallet.coins < BUILDING_COSTS[kind]) {
+    return 'not-enough-coins';
+  }
+  return null;
+}
+
 function nextBuildingId(buildings: readonly Building[]): string {
   let maxId = 0;
   for (const building of buildings) {
@@ -133,15 +154,12 @@ export function placeBuilding(
   cell: Cell,
   characterCell: Cell,
 ): PlacementResult {
-  const failure = placementFailure(buildings, cell, characterCell);
+  const failure = previewFailure(buildings, wallet, kind, cell, characterCell);
   if (failure !== null) {
     return { ok: false, reason: failure };
   }
 
   const cost = BUILDING_COSTS[kind];
-  if (wallet.coins < cost) {
-    return { ok: false, reason: 'not-enough-coins' };
-  }
 
   const building: Building = {
     id: nextBuildingId(buildings),

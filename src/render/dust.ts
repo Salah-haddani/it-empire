@@ -10,6 +10,8 @@ export interface DustView {
     speed: number,
     facingAngle: number,
   ): void;
+  /** One-off ring of dust, used when buildings drop in or get removed. */
+  burst(position: Point, amount: number): void;
 }
 
 const MAX_PUFFS = 24;
@@ -83,8 +85,37 @@ export function createDust(options: { motion: boolean }): DustView {
     puff.size = running ? 1.25 : 0.9;
   }
 
+  function spawnBurst(position: Point, amount: number): void {
+    if (!options.motion) {
+      return;
+    }
+    const count = Math.max(0, Math.floor(amount));
+    for (let index = 0; index < count; index++) {
+      const puff = puffs.find((candidate) => !candidate.active);
+      if (puff === undefined) {
+        return;
+      }
+      const angle =
+        (index / Math.max(count, 1)) * Math.PI * 2 + Math.random() * 0.6;
+      const speed = 0.55 + Math.random() * 0.55;
+      puff.active = true;
+      puff.x = position.x + Math.cos(angle) * 0.14;
+      puff.y = 0.06;
+      puff.z = position.z + Math.sin(angle) * 0.14;
+      puff.vx = Math.cos(angle) * speed;
+      puff.vy = 0.55 + Math.random() * 0.45;
+      puff.vz = Math.sin(angle) * speed;
+      puff.age = 0;
+      puff.life = 0.45 + Math.random() * 0.2;
+      puff.size = 1.15 + Math.random() * 0.35;
+    }
+  }
+
   return {
     mesh,
+    burst(position: Point, amount: number): void {
+      spawnBurst(position, amount);
+    },
     update(
       deltaSeconds: number,
       position: Point,
