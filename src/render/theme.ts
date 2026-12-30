@@ -33,7 +33,5 @@ export const theme = {
   characterAccent: palette.coin,
   buildingBox: palette.skyTop,
   buildingWall: palette.dirt,
-  stationRing: palette.techGlow,
-  stationBeacon: palette.coin,
   targetMarker: palette.stationHardware,
 } as const;

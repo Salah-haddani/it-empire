@@ -97,7 +97,7 @@ export function onGroundPointer(
       return;
     }
     const cell =
-      cellsByObject.get(hit.object)?.[hit.instanceId ?? -1] ??
+      cellsByObject.get(hit.object)?.[hit.instanceId ?? 0] ??
       worldToCell({
         x: hit.object.position.x,
         z: hit.object.position.z,

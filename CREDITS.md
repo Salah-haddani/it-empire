@@ -27,3 +27,20 @@ with thanks to the creator.
 - License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
 - Files used: `public/models/flowers/` (`flower_redA`; recolored in game to
   match the palette)
+
+## Kenney Factory Kit
+
+- Creator: Kenney (https://kenney.nl/)
+- Source: Kenney Factory Kit (https://kenney.nl/assets/factory-kit)
+- License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+- Files used: `public/models/stations/` (`machine-fortified` for the Hardware
+  workshop, `hopper-high-square` for the Software tower, `screen-panel-small`
+  for the floating screens, and the shared `Textures/colormap.png`)
+
+## Kenney Space Kit
+
+- Creator: Kenney (https://kenney.nl/)
+- Source: Kenney Space Kit (https://kenney.nl/assets/space-kit)
+- License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+- Files used: `public/models/stations/` (`satelliteDish_detailed` for the
+  Networks antenna)

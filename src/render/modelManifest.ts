@@ -1,5 +1,12 @@
 export type FallbackShape = 'box' | 'capsule' | 'cone';
-export type FallbackColor = 'grass' | 'grassDark' | 'rock' | 'techGlow';
+export type FallbackColor =
+  | 'grass'
+  | 'grassDark'
+  | 'rock'
+  | 'techGlow'
+  | 'stationHardware'
+  | 'stationSoftware'
+  | 'stationNetworks';
 
 export interface ModelEntry {
   readonly url: string;
@@ -95,6 +102,30 @@ export const MODEL_MANIFEST = {
     ],
     rigged: false,
     fallback: { shape: 'cone', color: 'grass' },
+  },
+  'station.hardware.workshop': {
+    url: '/models/stations/machine-fortified.glb',
+    sidecars: ['/models/stations/Textures/colormap.png'],
+    rigged: false,
+    fallback: { shape: 'box', color: 'stationHardware' },
+  },
+  'station.software.tower': {
+    url: '/models/stations/hopper-high-square.glb',
+    sidecars: ['/models/stations/Textures/colormap.png'],
+    rigged: false,
+    fallback: { shape: 'box', color: 'stationSoftware' },
+  },
+  'station.software.screen': {
+    url: '/models/stations/screen-panel-small.glb',
+    sidecars: ['/models/stations/Textures/colormap.png'],
+    rigged: false,
+    fallback: { shape: 'box', color: 'stationSoftware' },
+  },
+  'station.networks.antenna': {
+    url: '/models/stations/satelliteDish_detailed.glb',
+    sidecars: [],
+    rigged: false,
+    fallback: { shape: 'cone', color: 'stationNetworks' },
   },
 } as const satisfies Record<string, ModelEntry>;
 

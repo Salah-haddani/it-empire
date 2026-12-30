@@ -118,9 +118,6 @@ function startGame(assets: AssetLibrary): void {
   const dust = createDust({ motion });
   scene.add(dust.mesh);
 
-  const stations = createStations();
-  scene.add(stations.group);
-
   const saved = loadSave();
   let wallet = saved.wallet;
   let buildings = saved.buildings;
@@ -128,13 +125,25 @@ function startGame(assets: AssetLibrary): void {
   character.applySkin(skinById(skins.equippedSkinId));
   let map = mapWithBuildings(buildings);
 
+  const stations = createStations(assets, {
+    motion,
+    completedStationIds: wallet.rewardedStationIds,
+  });
+  scene.add(stations.group);
+
   const buildingsView = createBuildingsView();
   scene.add(buildingsView.group);
   const occlusion = createOcclusionFader();
   for (const occluder of props.occluders) {
     occlusion.add(occluder);
   }
+  for (const occluder of stations.occluders) {
+    occlusion.add(occluder);
+  }
   const pickTargets: PickTarget[] = [...world.pickTargets];
+  for (const target of stations.pickTargets) {
+    pickTargets.push(target);
+  }
   for (const building of buildings) {
     pickTargets.push({ object: buildingsView.add(building) });
     const occluder = buildingsView.occluder(building.id);
@@ -241,6 +250,7 @@ function startGame(assets: AssetLibrary): void {
       if (result.awarded > 0) {
         saveSave({ wallet, buildings, skins });
         character.playOnce('cheer');
+        stations.celebrate(station.id);
       }
       coinCounter.setCoins(wallet.coins);
       return result.awarded;
@@ -455,6 +465,7 @@ function startGame(assets: AssetLibrary): void {
     world.water.update(deltaSeconds);
     props.update(deltaSeconds);
     miniIslands.update(deltaSeconds);
+    stations.update(deltaSeconds, elapsed);
 
     character.group.position.set(state.position.x, 0, state.position.z);
     const targetAngle = facingAngle(state.facing);
