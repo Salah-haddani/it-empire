@@ -26,6 +26,11 @@ export const ORBIT_RATE = 14;
 export const FOCUS_RATE = 6;
 /** Fraction of the user's zoom distance kept while a station is open. */
 export const FOCUS_DISTANCE_SCALE = 0.8;
+/**
+ * While a station card is open the look target slides this far toward the
+ * camera, easing the character up into the screen area the card leaves free.
+ */
+export const FOCUS_TARGET_PULL = 1.5;
 
 export interface CameraRigState {
   /** Smoothed orbit; follows the controls' desired state. */
@@ -151,9 +156,12 @@ export function cameraRigPose(state: CameraRigState): CameraPose {
     pitch: state.orbit.pitch,
     distance: state.orbit.distance * scale,
   };
+  // The camera sits at (sin yaw, cos yaw) from its target, so pulling the
+  // target along that vector lifts the character on screen at any orbit.
+  const pull = FOCUS_TARGET_PULL * state.focus;
   return cameraPose(
     orbit,
-    state.follow.x + state.lookAhead.x,
-    state.follow.z + state.lookAhead.z,
+    state.follow.x + state.lookAhead.x + Math.sin(state.orbit.yaw) * pull,
+    state.follow.z + state.lookAhead.z + Math.cos(state.orbit.yaw) * pull,
   );
 }

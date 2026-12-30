@@ -164,6 +164,12 @@ export function createStations(
     const base = assets.getModel(style.model);
     base.name = `station-base-${station.id}`;
     base.scale.setScalar(style.scale);
+    // Kit models can carry internal node offsets (the Kenney space dish
+    // ships translated by [2, 0, 1.5]), so centre every base on its
+    // landmark instead of trusting the file's origin.
+    const bounds = new THREE.Box3().setFromObject(base);
+    const centre = bounds.getCenter(new THREE.Vector3());
+    base.position.set(-centre.x, 0, -centre.z);
     // Clone the base materials so the occlusion fader can fade one landmark
     // without touching the other stations or the shared loaded scene.
     const materials: THREE.Material[] = [];

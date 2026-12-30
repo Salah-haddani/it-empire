@@ -511,7 +511,7 @@ function startGame(assets: AssetLibrary): void {
             x: state.facing.x * state.speed,
             z: state.facing.z * state.speed,
           },
-          focus: stationCardOpen && motion,
+          focus: stationCardOpen,
         },
         deltaSeconds,
       );

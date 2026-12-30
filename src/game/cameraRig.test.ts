@@ -4,6 +4,7 @@ import {
   createCameraRig,
   damp,
   FOCUS_DISTANCE_SCALE,
+  FOCUS_TARGET_PULL,
   LOOK_AHEAD_MAX,
   stepCameraRig,
   type CameraRigInput,
@@ -163,6 +164,35 @@ describe('camera rig', () => {
     expect(restoredPose.position.x).toBeCloseTo(basePose.position.x, 2);
     expect(restoredPose.position.y).toBeCloseTo(basePose.position.y, 2);
     expect(restoredPose.position.z).toBeCloseTo(basePose.position.z, 2);
+  });
+
+  it('lifts the look target toward the camera while a card is open', () => {
+    const focused = run(
+      createCameraRig({ x: 0, z: 0 }),
+      { ...STILL_INPUT, focus: true },
+      2,
+      60,
+    );
+    expect(focused.focus).toBeGreaterThan(0.99);
+    const pose = cameraRigPose(focused);
+    expect(pose.target.x).toBeCloseTo(0, 3);
+    expect(pose.target.z).toBeCloseTo(FOCUS_TARGET_PULL, 3);
+
+    // Only the frame moves: the camera keeps its bearing and the focused
+    // push-in distance, with no extra skew from the target pull.
+    const base = cameraRigPose(createCameraRig({ x: 0, z: 0 }));
+    const groundDistance = (from: typeof base): number =>
+      Math.hypot(from.position.x - from.target.x, from.position.z - from.target.z);
+    expect(groundDistance(pose)).toBeCloseTo(
+      groundDistance(base) * FOCUS_DISTANCE_SCALE,
+      3,
+    );
+
+    // Closing the card settles the target back on the character.
+    const restored = run(focused, STILL_INPUT, 2, 60);
+    const restoredPose = cameraRigPose(restored);
+    expect(restoredPose.target.x).toBeCloseTo(0, 3);
+    expect(restoredPose.target.z).toBeCloseTo(0, 3);
   });
 
   it('clamps huge time steps and exposes a pure damp helper', () => {
